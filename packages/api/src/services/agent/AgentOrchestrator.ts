@@ -1083,8 +1083,11 @@ export class AgentOrchestrator {
     // Safety check: refuse to resume old runs that lack the guarding stage.
     // These runs were created before the business rules engine existed and
     // would skip guard checks entirely, allowing unvalidated writes to SAP.
+    // Only applies to resumed runs (startIdx > 0) — fresh runs created by
+    // current code always have the guarding stage, and during a rolling
+    // deploy this avoids permanently dropping fresh runs picked up by new code.
     const hasGuardStage = stages.some((s) => s.stage === 'guarding');
-    if (!hasGuardStage) {
+    if (!hasGuardStage && startIdx > 0) {
       await store.updateRun(runId, {
         status: 'failed',
         completedAt: new Date().toISOString(),
@@ -1303,11 +1306,13 @@ export class AgentOrchestrator {
               decompositionResult.specifications.length > 0
             ) {
               // Sanitize LLM-generated decomposer output before interpolating
-              // into the parser prompt. Strip newlines and control characters
-              // to prevent prompt injection from crafted user messages that
-              // could direct the decomposer to emit instruction-like text.
-              const sanitize = (s: string) =>
-                s.replace(/[\n\r\t\x00-\x1f[\]]/g, ' ').trim();
+              // into the parser prompt. Strip newlines, control characters,
+              // and brackets to prevent prompt injection from crafted user
+              // messages that could direct the decomposer to emit
+              // instruction-like text. Coerce to string as defense against
+              // hallucinated partial objects with missing fields.
+              const sanitize = (s: unknown) =>
+                String(s ?? '').replace(/[\n\r\t\x00-\x1f[\]]/g, ' ').trim();
 
               const specLines = decompositionResult.specifications
                 .map((s) => {

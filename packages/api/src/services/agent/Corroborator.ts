@@ -194,15 +194,30 @@ const SIGNAL_DEFS: SignalDef[] = [
     extractSap: (meta) => {
       const price = meta.netPrice;
       const currency = meta.currency ?? '';
+      // Keep price and currency as separate tokens joined by a pipe so the
+      // compare function can validate each independently. numericEqual alone
+      // would strip currency chars and treat "25 USD" == "25 EUR" as equal.
       return price != null && Number(price) !== 0
-        ? `${price} ${currency}`.trim()
+        ? `${price}|${currency}`
         : null;
     },
-    compare: (user, sap) => numericEqual(user, sap) ? 'match' : 'mismatch',
-    explanation: (user, sap, result) =>
-      result === 'match'
-        ? `User mentioned price "${user}", SAP item price is ${sap}`
-        : `User mentioned price "${user}" but SAP item price is ${sap}`,
+    compare: (user, sap) => {
+      const [sapPrice, sapCurrency] = sap.split('|');
+      // Compare numeric price values
+      if (!numericEqual(user, sapPrice)) return 'mismatch';
+      // If user mentioned a currency, verify it matches SAP
+      const userCurrency = user.replace(/[0-9.,\s]/g, '').trim();
+      if (userCurrency && sapCurrency && userCurrency.toLowerCase() !== sapCurrency.toLowerCase()) {
+        return 'mismatch';
+      }
+      return 'match';
+    },
+    explanation: (user, sap, result) => {
+      const display = sap.replace('|', ' ').trim();
+      return result === 'match'
+        ? `User mentioned price "${user}", SAP item price is ${display}`
+        : `User mentioned price "${user}" but SAP item price is ${display}`;
+    },
   },
 
   {

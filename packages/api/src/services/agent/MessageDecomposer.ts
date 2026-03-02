@@ -399,12 +399,25 @@ export class MessageDecomposer {
 
     // Defensive validation — LLM output can have unexpected shapes
     const specifications = Array.isArray(raw.specifications)
-      ? (raw.specifications as DecompositionResult['specifications']).filter(
-          (s) =>
-            s &&
-            typeof s.targetEntity === 'string' &&
-            Array.isArray(s.fieldChanges),
-        )
+      ? (raw.specifications as DecompositionResult['specifications'])
+          .filter(
+            (s) =>
+              s &&
+              typeof s.targetEntity === 'string' &&
+              Array.isArray(s.fieldChanges),
+          )
+          .map((s) => ({
+            ...s,
+            // Validate each fieldChange has the required string fields;
+            // a hallucinated partial object would crash sanitize() downstream.
+            fieldChanges: s.fieldChanges.filter(
+              (fc) =>
+                fc &&
+                typeof fc.field === 'string' &&
+                typeof fc.newValue === 'string' &&
+                typeof fc.changeType === 'string',
+            ),
+          }))
       : [];
 
     const quantities = Array.isArray(raw.quantities)
