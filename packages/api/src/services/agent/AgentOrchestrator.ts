@@ -1327,7 +1327,7 @@ export class AgentOrchestrator {
                 .join('\n');
 
               const quantityLines = decompositionResult.quantities
-                .map((q) => `  - ${sanitize(q.role)}: ${q.value} (${sanitize(q.context)})`)
+                .map((q) => `  - ${sanitize(q.role)}: ${sanitize(q.value)} (${sanitize(q.context)})`)
                 .join('\n');
 
               const warningLines =

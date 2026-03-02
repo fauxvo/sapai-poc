@@ -43,8 +43,10 @@ export function shouldDecompose(message: string): boolean {
   if (numbers.length >= 3 && (TEMPORAL_WORDS.test(message) || MATH_WORDS.test(message)))
     return true;
 
-  // Relative changes ("increase by 20%", "double the order")
-  if (RELATIVE_CHANGE.test(message)) return true;
+  // Relative changes with numeric context ("increase by 20", "double the order")
+  // Require at least 2 numbers to avoid false positives on simple messages
+  // that happen to contain verbs like "lower", "raise", "reduce".
+  if (RELATIVE_CHANGE.test(message) && numbers.length >= 2) return true;
 
   // Percentage patterns
   if (PERCENTAGE.test(message)) return true;

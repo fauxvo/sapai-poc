@@ -621,13 +621,19 @@ const rules: BusinessRule[] = [
     appliesTo: ['create', 'update'],
     evaluate(ctx) {
       const violations: GuardViolation[] = [];
+      // Compare in local calendar dates so "today" matches what the user
+      // expects. UTC midnight shifts the boundary by the server's TZ offset,
+      // causing false blocks for US-afternoon submissions.
       const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
+      today.setHours(0, 0, 0, 0);
 
       // Helper to check a single date string
       const checkDate = (dateStr: string, field: string) => {
-        const date = new Date(dateStr);
-        if (isNaN(date.getTime())) return; // skip invalid dates
+        // Parse as local midnight to avoid UTC interpretation of bare dates
+        const [year, month, day] = dateStr.split('-').map(Number);
+        if (!year || !month || !day) return; // skip invalid dates
+        const date = new Date(year, month - 1, day);
+        if (isNaN(date.getTime())) return;
         if (date.getTime() < today.getTime()) {
           violations.push({
             ruleId: 'PAST_DELIVERY_DATE',
