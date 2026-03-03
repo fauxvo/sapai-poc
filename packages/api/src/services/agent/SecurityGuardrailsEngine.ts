@@ -861,7 +861,9 @@ const guardrails: SecurityGuardrail[] = [
       if (paymentTerms === undefined || paymentTerms === null) return null;
 
       const entity = ctx.resolvedEntities.find(
-        (e) => e.entityType === 'paymentTerm' && e.confidence === 'low',
+        (e) =>
+          e.entityType === 'paymentTerm' &&
+          (e.confidence === 'low' || e.confidence === 'ambiguous'),
       );
       if (!entity) return null;
 
@@ -872,7 +874,7 @@ const guardrails: SecurityGuardrail[] = [
         severity: 'block',
         intentId: ctx.intent.intentId,
         field: 'paymentTerms',
-        message: `"${entity.originalValue}" is not a recognized payment terms code.${available.length > 0 ? ` Valid codes: ${available.join(', ')}` : ''}`,
+        message: `"${entity.originalValue}" could not be confidently resolved to a payment terms code.${available.length > 0 ? ` Valid codes: ${available.join(', ')}` : ''}`,
         currentValue: entity.originalValue,
         suggestedFix:
           'Use one of: NT00, NT08, NT15, NT30, NT45, NT60, 0001-0004',
@@ -895,7 +897,9 @@ const guardrails: SecurityGuardrail[] = [
       if (incoterms === undefined || incoterms === null) return null;
 
       const entity = ctx.resolvedEntities.find(
-        (e) => e.entityType === 'incoterm' && e.confidence === 'low',
+        (e) =>
+          e.entityType === 'incoterm' &&
+          (e.confidence === 'low' || e.confidence === 'ambiguous'),
       );
       if (!entity) return null;
 
@@ -906,7 +910,7 @@ const guardrails: SecurityGuardrail[] = [
         severity: 'block',
         intentId: ctx.intent.intentId,
         field: 'incotermsClassification',
-        message: `"${entity.originalValue}" is not a recognized Incoterms code.${available.length > 0 ? ` Valid codes: ${available.join(', ')}` : ''}`,
+        message: `"${entity.originalValue}" could not be confidently resolved to an Incoterms code.${available.length > 0 ? ` Valid codes: ${available.join(', ')}` : ''}`,
         currentValue: entity.originalValue,
         suggestedFix:
           'Use one of: CFR, CIF, CIP, CPT, DAP, DPU, DDP, EXW, FAS, FCA, FOB',

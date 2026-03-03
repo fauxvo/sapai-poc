@@ -1203,6 +1203,41 @@ describe('SecurityGuardrailsEngine', () => {
     expect(block!.suggestedFix).toContain('NT30');
   });
 
+  it('blocks when payment terms resolved with ambiguous confidence', () => {
+    const ambiguousPaymentTerm: ResolvedEntity = {
+      originalValue: 'net 30 days',
+      resolvedValue: 'NT30',
+      resolvedLabel: 'NT30 — Within 30 days Due net',
+      confidence: 'ambiguous',
+      matchType: 'fuzzy',
+      entityType: 'paymentTerm',
+      metadata: {
+        candidates: ['NT30', '0003'],
+      },
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          paymentTerms: 'net 30 days',
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001'),
+          ambiguousPaymentTerm,
+        ],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_PAYMENT_TERMS',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.field).toBe('paymentTerms');
+  });
+
   it('passes when payment terms resolved with exact confidence', () => {
     const validPaymentTerm: ResolvedEntity = {
       originalValue: 'NT30',
@@ -1307,6 +1342,41 @@ describe('SecurityGuardrailsEngine', () => {
     expect(block!.field).toBe('incotermsClassification');
     expect(block!.message).toContain('XYZ');
     expect(block!.suggestedFix).toContain('FOB');
+  });
+
+  it('blocks when incoterms resolved with ambiguous confidence', () => {
+    const ambiguousIncoterm: ResolvedEntity = {
+      originalValue: 'delivered',
+      resolvedValue: 'DAP',
+      resolvedLabel: 'DAP — Delivered at Place',
+      confidence: 'ambiguous',
+      matchType: 'fuzzy',
+      entityType: 'incoterm',
+      metadata: {
+        candidates: ['DAP', 'DPU', 'DDP'],
+      },
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'delivered',
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001'),
+          ambiguousIncoterm,
+        ],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.field).toBe('incotermsClassification');
   });
 
   it('passes when incoterms resolved with exact confidence', () => {
