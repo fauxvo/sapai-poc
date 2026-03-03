@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // Mock the db module to prevent bun:sqlite import in Node/vitest
 vi.mock('../../db/index.js', () => ({ db: null }));
 
-import { BusinessRulesEngine } from './BusinessRulesEngine.js';
+import { SecurityGuardrailsEngine } from './SecurityGuardrailsEngine.js';
 import type { ParsedIntent, ResolvedEntity } from '@sapai/shared';
 
 function makeIntent(
@@ -90,11 +90,11 @@ function makeItemEntity(
   };
 }
 
-describe('BusinessRulesEngine', () => {
-  let engine: BusinessRulesEngine;
+describe('SecurityGuardrailsEngine', () => {
+  let engine: SecurityGuardrailsEngine;
 
   beforeEach(() => {
-    engine = new BusinessRulesEngine();
+    engine = new SecurityGuardrailsEngine();
   });
 
   // -----------------------------------------------------------------------
@@ -742,6 +742,417 @@ describe('BusinessRulesEngine', () => {
     );
     expect(warn).toBeDefined();
     expect(warn!.severity).toBe('warn');
+  });
+
+  // -----------------------------------------------------------------------
+  // UNIT_COHERENCE_MISMATCH
+  // -----------------------------------------------------------------------
+  it('blocks when quantity_unit_coherence signal is mismatch', () => {
+    const itemWithMismatch: ResolvedEntity = {
+      originalValue: 'line 1',
+      resolvedValue: '00010',
+      resolvedLabel: 'Item 00010 — 35ft Copper Pipe',
+      confidence: 'exact',
+      matchType: 'numeric_pad',
+      entityType: 'purchaseOrderItem',
+      metadata: {
+        itemNumber: '00010',
+        description: '35ft Copper Pipe',
+        material: 'PIPE-CU-35',
+        quantity: 35,
+        unit: 'EA',
+        netPrice: 125.0,
+        currency: 'USD',
+      },
+      corroboration: {
+        initialConfidence: 0.85,
+        finalConfidence: 0.4,
+        signals: [
+          {
+            id: 'quantity_unit_coherence',
+            label: 'Unit Coherence',
+            userClaim: '75ft',
+            sapValue: 'EA',
+            result: 'mismatch',
+            weight: 0.3,
+            explanation:
+              'User specified "75ft" but SAP item is tracked in EA (each). This looks like a material specification, not a quantity.',
+          },
+        ],
+        matchCount: 0,
+        signalCount: 1,
+      },
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_ITEM', {
+          poNumber: '4500000001',
+          itemIdentifier: 'line 1',
+          quantity: 75,
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), itemWithMismatch],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'UNIT_COHERENCE_MISMATCH',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.field).toBe('quantity');
+    expect(block!.currentValue).toBe('75ft');
+    expect(block!.sapValue).toBe('EA');
+    expect(block!.suggestedFix).toContain('material specification change');
+  });
+
+  it('passes when quantity_unit_coherence signal is match', () => {
+    const itemWithMatch: ResolvedEntity = {
+      originalValue: 'line 1',
+      resolvedValue: '00010',
+      resolvedLabel: 'Item 00010 — Brake Pads',
+      confidence: 'exact',
+      matchType: 'numeric_pad',
+      entityType: 'purchaseOrderItem',
+      metadata: {
+        itemNumber: '00010',
+        quantity: 35,
+        unit: 'EA',
+      },
+      corroboration: {
+        initialConfidence: 0.85,
+        finalConfidence: 0.9,
+        signals: [
+          {
+            id: 'quantity_unit_coherence',
+            label: 'Unit Coherence',
+            userClaim: '75',
+            sapValue: 'EA',
+            result: 'match',
+            weight: 0.3,
+            explanation: 'No dimensional unit specified — compatible with EA.',
+          },
+        ],
+        matchCount: 1,
+        signalCount: 1,
+      },
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_ITEM', {
+          poNumber: '4500000001',
+          itemIdentifier: 'line 1',
+          quantity: 75,
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), itemWithMatch],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'UNIT_COHERENCE_MISMATCH',
+      ),
+    ).toBe(false);
+  });
+
+  it('passes when no corroboration data exists', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_ITEM', {
+          poNumber: '4500000001',
+          itemIdentifier: 'line 1',
+          quantity: 75,
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001'),
+          makeItemEntity('1', { quantity: 35 }),
+        ],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'UNIT_COHERENCE_MISMATCH',
+      ),
+    ).toBe(false);
+  });
+
+  // -----------------------------------------------------------------------
+  // CORROBORATION_FAILURE
+  // -----------------------------------------------------------------------
+  it('blocks when corroboration has 0 matches across 2+ signals (wrong entity)', () => {
+    const wrongItem: ResolvedEntity = {
+      originalValue: 'PO 4500000004/10',
+      resolvedValue: '00010',
+      resolvedLabel: 'Item 00010 — Shock Kit-550',
+      confidence: 'exact',
+      matchType: 'numeric_pad',
+      entityType: 'purchaseOrderItem',
+      metadata: {
+        itemNumber: '00010',
+        description: 'Shock Kit-550',
+        material: 'MZ-RM-M550-10',
+        quantity: 35,
+        unit: 'PC',
+        netPrice: 95.58,
+        currency: 'USD',
+      },
+      corroboration: {
+        initialConfidence: 0.95,
+        finalConfidence: 0.67,
+        signals: [
+          {
+            id: 'quantity_match',
+            label: 'Quantity',
+            userClaim: '251',
+            sapValue: '35 PC',
+            result: 'mismatch',
+            weight: 0.25,
+            explanation:
+              'User claims original quantity 251 but SAP shows 35 PC.',
+          },
+          {
+            id: 'description_match',
+            label: 'Description',
+            userClaim: 'industrial sealant',
+            sapValue: 'Shock Kit-550 MZ-RM-M550-10',
+            result: 'mismatch',
+            weight: 0.2,
+            explanation:
+              'User described "industrial sealant" but item is Shock Kit-550.',
+          },
+        ],
+        matchCount: 0,
+        signalCount: 2,
+      },
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_ITEM', {
+          poNumber: '4500000004',
+          itemIdentifier: 'PO 4500000004/10',
+          quantity: 45,
+        }),
+        resolvedEntities: [makePOEntity('4500000004'), wrongItem],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'CORROBORATION_FAILURE',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.message).toContain('None of the corroboration signals matched');
+    expect(block!.message).toContain('Quantity');
+    expect(block!.message).toContain('Description');
+    expect(block!.suggestedFix).toContain('different item or PO');
+  });
+
+  it('passes when corroboration has at least 1 match', () => {
+    const partialMatch: ResolvedEntity = {
+      originalValue: 'line 1',
+      resolvedValue: '00010',
+      resolvedLabel: 'Item 00010 — Brake Pads',
+      confidence: 'exact',
+      matchType: 'numeric_pad',
+      entityType: 'purchaseOrderItem',
+      metadata: { itemNumber: '00010', quantity: 100, unit: 'EA' },
+      corroboration: {
+        initialConfidence: 0.85,
+        finalConfidence: 0.8,
+        signals: [
+          {
+            id: 'quantity_match',
+            label: 'Quantity',
+            userClaim: '100',
+            sapValue: '100 EA',
+            result: 'match',
+            weight: 0.25,
+            explanation: 'Quantity matches.',
+          },
+          {
+            id: 'description_match',
+            label: 'Description',
+            userClaim: 'brake pads',
+            sapValue: 'Brake Pads',
+            result: 'match',
+            weight: 0.2,
+            explanation: 'Description matches.',
+          },
+        ],
+        matchCount: 2,
+        signalCount: 2,
+      },
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_ITEM', {
+          poNumber: '4500000001',
+          itemIdentifier: 'line 1',
+          quantity: 150,
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), partialMatch],
+      },
+    ]);
+
+    expect(
+      result.violations.some((v) => v.ruleId === 'CORROBORATION_FAILURE'),
+    ).toBe(false);
+  });
+
+  it('does not block when corroboration signals are partial (not mismatch)', () => {
+    const partialSignals: ResolvedEntity = {
+      originalValue: 'line 1',
+      resolvedValue: '00010',
+      resolvedLabel: 'Item 00010 — Brake Assembly',
+      confidence: 'exact',
+      matchType: 'numeric_pad',
+      entityType: 'purchaseOrderItem',
+      metadata: { itemNumber: '00010', quantity: 100, unit: 'EA' },
+      corroboration: {
+        initialConfidence: 0.85,
+        finalConfidence: 0.75,
+        signals: [
+          {
+            id: 'quantity_match',
+            label: 'Quantity',
+            userClaim: '100 pieces',
+            sapValue: '100 EA',
+            result: 'partial',
+            weight: 0.25,
+            explanation: 'Numeric values match but unit phrasing differs.',
+          },
+          {
+            id: 'description_match',
+            label: 'Description',
+            userClaim: 'brakes',
+            sapValue: 'Brake Assembly Kit',
+            result: 'partial',
+            weight: 0.2,
+            explanation: 'Partial keyword overlap.',
+          },
+        ],
+        matchCount: 0,
+        signalCount: 2,
+      },
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_ITEM', {
+          poNumber: '4500000001',
+          itemIdentifier: 'line 1',
+          quantity: 150,
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), partialSignals],
+      },
+    ]);
+
+    // partial signals indicate *some* correlation — should NOT block
+    expect(
+      result.violations.some((v) => v.ruleId === 'CORROBORATION_FAILURE'),
+    ).toBe(false);
+  });
+
+  it('passes corroboration check with only 1 signal evaluated', () => {
+    const singleSignal: ResolvedEntity = {
+      originalValue: 'line 1',
+      resolvedValue: '00010',
+      resolvedLabel: 'Item 00010 — Test',
+      confidence: 'exact',
+      matchType: 'numeric_pad',
+      entityType: 'purchaseOrderItem',
+      metadata: { itemNumber: '00010', quantity: 100, unit: 'EA' },
+      corroboration: {
+        initialConfidence: 0.85,
+        finalConfidence: 0.75,
+        signals: [
+          {
+            id: 'quantity_match',
+            label: 'Quantity',
+            userClaim: '200',
+            sapValue: '100 EA',
+            result: 'mismatch',
+            weight: 0.25,
+            explanation: 'Quantity mismatch.',
+          },
+        ],
+        matchCount: 0,
+        signalCount: 1,
+      },
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_ITEM', {
+          poNumber: '4500000001',
+          itemIdentifier: 'line 1',
+          quantity: 200,
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), singleSignal],
+      },
+    ]);
+
+    // Only 1 signal evaluated — not enough evidence to block
+    expect(
+      result.violations.some((v) => v.ruleId === 'CORROBORATION_FAILURE'),
+    ).toBe(false);
+  });
+
+  it('does not trigger corroboration failure on read operations', () => {
+    const wrongItem: ResolvedEntity = {
+      originalValue: 'line 1',
+      resolvedValue: '00010',
+      resolvedLabel: 'Item 00010 — Shock Kit-550',
+      confidence: 'exact',
+      matchType: 'numeric_pad',
+      entityType: 'purchaseOrderItem',
+      corroboration: {
+        initialConfidence: 0.95,
+        finalConfidence: 0.67,
+        signals: [
+          {
+            id: 'quantity_match',
+            label: 'Quantity',
+            userClaim: '251',
+            sapValue: '35 PC',
+            result: 'mismatch',
+            weight: 0.25,
+            explanation: 'Mismatch.',
+          },
+          {
+            id: 'description_match',
+            label: 'Description',
+            userClaim: 'sealant',
+            sapValue: 'Shock Kit-550',
+            result: 'mismatch',
+            weight: 0.2,
+            explanation: 'Mismatch.',
+          },
+        ],
+        matchCount: 0,
+        signalCount: 2,
+      },
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('GET_PURCHASE_ORDER', {
+          poNumber: '4500000004',
+        }),
+        resolvedEntities: [makePOEntity('4500000004'), wrongItem],
+      },
+    ]);
+
+    // Read intents don't trigger update/delete guardrails
+    expect(
+      result.violations.some((v) => v.ruleId === 'CORROBORATION_FAILURE'),
+    ).toBe(false);
   });
 
   // -----------------------------------------------------------------------

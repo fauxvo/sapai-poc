@@ -4,7 +4,7 @@ import { MessageDecomposer } from './MessageDecomposer.js';
 import { IntentParser } from './IntentParser.js';
 import { Validator } from './Validator.js';
 import { EntityResolver } from './EntityResolver.js';
-import { BusinessRulesEngine } from './BusinessRulesEngine.js';
+import { SecurityGuardrailsEngine } from './SecurityGuardrailsEngine.js';
 import { PlanBuilder } from './PlanBuilder.js';
 import { PlanStore } from './PlanStore.js';
 import { Executor } from './Executor.js';
@@ -24,7 +24,7 @@ export function getOrchestrator(): AgentOrchestrator {
       intentParser: new IntentParser(),
       validator: new Validator(),
       entityResolver: new EntityResolver(),
-      businessRulesEngine: new BusinessRulesEngine(),
+      securityGuardrailsEngine: new SecurityGuardrailsEngine(),
       planBuilder: new PlanBuilder(),
       planStore: new PlanStore(),
       executor: new Executor(undefined, auditLogger),

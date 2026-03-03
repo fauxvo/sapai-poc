@@ -10,7 +10,7 @@ import type {
   RunMode,
   RunWithStages,
   DecompositionResult,
-  BusinessRulesResult,
+  SecurityGuardrailsResult,
 } from '@sapai/shared';
 import type { ConversationStore } from './ConversationStore.js';
 import type { MessageDecomposer } from './MessageDecomposer.js';
@@ -18,7 +18,7 @@ import type { IntentParser } from './IntentParser.js';
 import type { Validator } from './Validator.js';
 import { intentMap } from './intents/registry.js';
 import type { EntityResolver } from './EntityResolver.js';
-import type { BusinessRulesEngine } from './BusinessRulesEngine.js';
+import type { SecurityGuardrailsEngine } from './SecurityGuardrailsEngine.js';
 import type { PlanBuilder } from './PlanBuilder.js';
 import type { PlanStore } from './PlanStore.js';
 import type { Executor } from './Executor.js';
@@ -111,7 +111,7 @@ interface OrchestratorDeps {
   intentParser: IntentParser;
   validator: Validator;
   entityResolver: EntityResolver;
-  businessRulesEngine: BusinessRulesEngine;
+  securityGuardrailsEngine: SecurityGuardrailsEngine;
   planBuilder: PlanBuilder;
   planStore: PlanStore;
   executor: Executor;
@@ -1045,7 +1045,7 @@ export class AgentOrchestrator {
       | Array<{ valid: boolean; intent: ParsedIntent; missingFields: string[] }>
       | undefined;
     let resolved: Awaited<ReturnType<typeof this.resolveEntities>> | undefined;
-    let businessRulesResult: BusinessRulesResult | undefined;
+    let guardrailsResult: SecurityGuardrailsResult | undefined;
     let plan: ExecutionPlan | undefined;
 
     if (startIdx > 0) {
@@ -1068,7 +1068,7 @@ export class AgentOrchestrator {
             resolved = stage.output as typeof resolved;
             break;
           case 'guarding':
-            businessRulesResult = stage.output as typeof businessRulesResult;
+            guardrailsResult = stage.output as typeof guardrailsResult;
             break;
           case 'planning':
             plan = stage.output as typeof plan;
@@ -1081,7 +1081,7 @@ export class AgentOrchestrator {
       params.conversationId ?? run.conversationId ?? undefined;
 
     // Safety check: refuse to resume old runs that lack the guarding stage.
-    // These runs were created before the business rules engine existed and
+    // These runs were created before SAP security guardrails existed and
     // would skip guard checks entirely, allowing unvalidated writes to SAP.
     // Only applies to resumed runs (startIdx > 0) — fresh runs created by
     // current code always have the guarding stage, and during a rolling
@@ -1092,7 +1092,7 @@ export class AgentOrchestrator {
         status: 'failed',
         completedAt: new Date().toISOString(),
         error:
-          'This run was created before business rules validation was added and cannot be safely resumed. Please start a new run.',
+          'This run was created before SAP security guardrails were added and cannot be safely resumed. Please start a new run.',
       });
       runEventBus.emitRunComplete(runId);
       return;
@@ -1717,7 +1717,7 @@ export class AgentOrchestrator {
           case 'guarding': {
             if (!resolved) {
               throw new OrchestratorError(
-                'No resolved data available for business rules check',
+                'No resolved data available for SAP security guardrails check',
                 'guard',
                 'GUARD_FAILED',
               );
@@ -1727,18 +1727,18 @@ export class AgentOrchestrator {
               stage: 'guarding',
               status: 'started',
               data: {
-                detail: `Running business rules against ${resolved.length} intent(s)...`,
+                detail: `Running SAP security guardrails against ${resolved.length} intent(s)...`,
               },
             });
 
-            businessRulesResult =
-              this.deps.businessRulesEngine.evaluate(resolved);
+            guardrailsResult =
+              this.deps.securityGuardrailsEngine.evaluate(resolved);
 
             // Build progress items for dashboard
             const guardProgressItems: PipelineProgressItem[] = [];
 
             // Show individual rule check results for transparency
-            for (const check of businessRulesResult.checks) {
+            for (const check of guardrailsResult.checks) {
               guardProgressItems.push({
                 item: `rule:${check.ruleId}:${check.intentId}`,
                 detail: check.description,
@@ -1755,7 +1755,7 @@ export class AgentOrchestrator {
             }
 
             // Show each violation with full detail
-            for (const v of businessRulesResult.violations) {
+            for (const v of guardrailsResult.violations) {
               const severityIcon =
                 v.severity === 'block'
                   ? 'BLOCKED'
@@ -1783,20 +1783,20 @@ export class AgentOrchestrator {
             }
 
             // Summary item
-            const blockCount = businessRulesResult.violations.filter(
+            const blockCount = guardrailsResult.violations.filter(
               (v) => v.severity === 'block',
             ).length;
-            const warnCount = businessRulesResult.violations.filter(
+            const warnCount = guardrailsResult.violations.filter(
               (v) => v.severity === 'warn',
             ).length;
-            const infoCount = businessRulesResult.violations.filter(
+            const infoCount = guardrailsResult.violations.filter(
               (v) => v.severity === 'info',
             ).length;
 
-            if (businessRulesResult.violations.length === 0) {
+            if (guardrailsResult.violations.length === 0) {
               guardProgressItems.push({
                 item: 'All checks passed',
-                detail: `${businessRulesResult.checksPerformed} business rules evaluated — no violations found`,
+                detail: `${guardrailsResult.checksPerformed} SAP security guardrails evaluated — no violations found`,
                 status: 'done',
                 entityType: 'guardSummary',
               });
@@ -1816,8 +1816,8 @@ export class AgentOrchestrator {
               status: 'completed',
               completedAt: new Date().toISOString(),
               durationMs: stageDuration,
-              detail: `${businessRulesResult.checksPerformed} rules checked: ${violationSummary}`,
-              output: businessRulesResult,
+              detail: `${guardrailsResult.checksPerformed} rules checked: ${violationSummary}`,
+              output: guardrailsResult,
               progressItems: guardProgressItems,
             });
 
@@ -1825,13 +1825,13 @@ export class AgentOrchestrator {
               stage: 'guarding',
               status: 'completed',
               data: {
-                detail: `${businessRulesResult.checksPerformed} rules checked: ${violationSummary}`,
+                detail: `${guardrailsResult.checksPerformed} rules checked: ${violationSummary}`,
               },
             });
 
             // If any blocking violations, halt the pipeline
-            if (!businessRulesResult.passed) {
-              const blockMessages = businessRulesResult.violations
+            if (!guardrailsResult.passed) {
+              const blockMessages = guardrailsResult.violations
                 .filter((v) => v.severity === 'block')
                 .map((v) => v.message);
 
@@ -1850,12 +1850,12 @@ export class AgentOrchestrator {
               const now = new Date().toISOString();
               await store.updateRun(runId, {
                 status: 'failed',
-                error: `Business rules blocked: ${blockMessages.join('; ')}`,
+                error: `SAP security guardrails blocked: ${blockMessages.join('; ')}`,
                 completedAt: now,
                 durationMs: Date.now() - new Date(run.startedAt).getTime(),
                 result: {
                   type: 'guard_blocked',
-                  violations: businessRulesResult.violations,
+                  violations: guardrailsResult.violations,
                 },
               });
 

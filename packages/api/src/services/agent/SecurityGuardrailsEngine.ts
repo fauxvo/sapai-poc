@@ -7,7 +7,7 @@ import type {
   GuardSeverity,
   GuardViolation,
   RuleCheckResult,
-  BusinessRulesResult,
+  SecurityGuardrailsResult,
 } from '@sapai/shared';
 import { intentMap } from './intents/registry.js';
 
@@ -24,17 +24,17 @@ export interface RuleContext {
 }
 
 // ---------------------------------------------------------------------------
-// Rule Definition
+// Guardrail Definition
 // ---------------------------------------------------------------------------
 
-interface BusinessRule {
+interface SecurityGuardrail {
   id: string;
   name: string;
   description: string;
   severity: GuardSeverity;
-  /** Which intent categories this rule applies to. Use 'all' for universal rules. */
+  /** Which intent categories this guardrail applies to. Use 'all' for universal rules. */
   appliesTo: IntentCategory[] | 'all';
-  /** Return a violation if the rule is violated, or null if it passes. */
+  /** Return a violation if the guardrail is violated, or null if it passes. */
   evaluate(ctx: RuleContext): GuardViolation | GuardViolation[] | null;
 }
 
@@ -73,10 +73,10 @@ function extractItemMeta(
 }
 
 // ---------------------------------------------------------------------------
-// Rule Definitions
+// SAP Security Guardrail Definitions
 // ---------------------------------------------------------------------------
 
-const rules: BusinessRule[] = [
+const guardrails: SecurityGuardrail[] = [
   // -----------------------------------------------------------------------
   // 1. NEGATIVE_QUANTITY — reject negative quantities on write operations
   // -----------------------------------------------------------------------
@@ -244,7 +244,7 @@ const rules: BusinessRule[] = [
   //    Prices are negotiated contract terms and MUST NOT be modified through
   //    this system. This is a hard, non-negotiable rule. Defense-in-depth:
   //    the intent registry also omits netPrice from UPDATE_PO_ITEM, and the
-  //    system prompt explicitly forbids it — this rule catches anything that
+  //    system prompt explicitly forbids it — this guardrail catches anything that
   //    slips through.
   // -----------------------------------------------------------------------
   {
@@ -747,15 +747,114 @@ const rules: BusinessRule[] = [
       return violations.length > 0 ? violations : null;
     },
   },
+
+  // -----------------------------------------------------------------------
+  // 20. UNIT_COHERENCE_MISMATCH — block when user specifies a dimensional
+  //     unit (ft, mm, kg) but the SAP item is tracked in count units (EA, PC).
+  //     This usually means the user wants a different SKU, not a qty change.
+  // -----------------------------------------------------------------------
+  {
+    id: 'UNIT_COHERENCE_MISMATCH',
+    name: 'Unit of Measure Mismatch',
+    description:
+      'Blocks when the user specifies a dimensional unit (ft, mm, kg) but the SAP item is tracked in count units (EA, PC)',
+    severity: 'block',
+    appliesTo: ['update', 'create'],
+    evaluate(ctx) {
+      const violations: GuardViolation[] = [];
+      for (const entity of ctx.resolvedEntities) {
+        if (entity.entityType === 'purchaseOrder') continue;
+        const coherenceSignal = entity.corroboration?.signals.find(
+          (s) => s.id === 'quantity_unit_coherence',
+        );
+        if (coherenceSignal?.result === 'mismatch') {
+          violations.push({
+            ruleId: 'UNIT_COHERENCE_MISMATCH',
+            ruleName: 'Unit of Measure Mismatch',
+            severity: 'block',
+            intentId: ctx.intent.intentId,
+            field: 'quantity',
+            message: coherenceSignal.explanation,
+            currentValue: coherenceSignal.userClaim,
+            sapValue: coherenceSignal.sapValue,
+            suggestedFix:
+              'This appears to be a material specification change (e.g. pipe length), not a quantity change. A different SKU may be required. Verify with the requestor.',
+          });
+        }
+      }
+      return violations.length > 0 ? violations : null;
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // 21. CORROBORATION_FAILURE — warn/block when corroboration signals show
+  //     the user's understanding of the item is fundamentally wrong.
+  //     This catches wrong-item / wrong-PO scenarios where entity resolution
+  //     gave "exact" confidence (e.g. /10 → item 00010) but the user's
+  //     description and quantity claims don't match SAP at all.
+  // -----------------------------------------------------------------------
+  {
+    id: 'CORROBORATION_FAILURE',
+    name: 'Corroboration Failure',
+    description:
+      'Blocks when corroboration signals show zero matches across multiple checks, indicating the user may be targeting the wrong item',
+    severity: 'block',
+    appliesTo: ['update', 'delete'],
+    evaluate(ctx) {
+      const violations: GuardViolation[] = [];
+      for (const entity of ctx.resolvedEntities) {
+        if (entity.entityType === 'purchaseOrder') continue;
+        const corr = entity.corroboration;
+        if (!corr) continue;
+
+        // Only flag when we have enough data to judge (≥2 signals evaluated)
+        // and NONE of them matched or partially matched — strong indicator of
+        // wrong entity.  `matchCount` only counts 'match'; `partial` signals
+        // indicate *some* correlation so we must not treat them as failures.
+        //
+        // Known gap: when the Corroborator produces only 1 available signal
+        // for a write intent (e.g. quantity_match returns null because no
+        // originalValue was parsed), a single hard mismatch won't trigger
+        // this guardrail.  UNIT_COHERENCE_MISMATCH (rule 20) and
+        // LOW_CONFIDENCE_ENTITY (rule 19) partially cover those cases, but
+        // not all single-signal scenarios are caught.
+        const evaluated = corr.signals.filter(
+          (s) => s.result !== 'unavailable',
+        );
+        const hasAnyPositive = evaluated.some(
+          (s) => s.result === 'match' || s.result === 'partial',
+        );
+
+        if (evaluated.length >= 2 && !hasAnyPositive) {
+          const details = evaluated
+            .map((s) => `${s.label}: user="${s.userClaim}" vs SAP="${s.sapValue}"`)
+            .join('; ');
+
+          violations.push({
+            ruleId: 'CORROBORATION_FAILURE',
+            ruleName: 'Corroboration Failure',
+            severity: 'block',
+            intentId: ctx.intent.intentId,
+            message: `None of the corroboration signals matched for "${entity.originalValue}" → ${entity.resolvedLabel ?? entity.resolvedValue}. The user's description of this item does not match SAP data. Mismatches: ${details}`,
+            currentValue: entity.originalValue,
+            sapValue: entity.resolvedValue,
+            suggestedFix:
+              'The user may be referring to a different item or PO. Verify the item identity, description, and current quantity with the requestor before proceeding.',
+          });
+        }
+      }
+      return violations.length > 0 ? violations : null;
+    },
+  },
 ];
 
 // ---------------------------------------------------------------------------
-// Business Rules Engine
+// SAP Security Guardrails Engine
 // ---------------------------------------------------------------------------
 
-export class BusinessRulesEngine {
+export class SecurityGuardrailsEngine {
   /**
-   * Evaluate all business rules against a set of resolved intents.
+   * Evaluate all SAP security guardrails against a set of resolved intents.
    * Returns a result per intent, plus an aggregate result.
    */
   evaluate(
@@ -763,7 +862,7 @@ export class BusinessRulesEngine {
       intent: ParsedIntent;
       resolvedEntities: ResolvedEntity[];
     }>,
-  ): BusinessRulesResult {
+  ): SecurityGuardrailsResult {
     const allViolations: GuardViolation[] = [];
     const allChecks: RuleCheckResult[] = [];
     let checksPerformed = 0;
@@ -780,17 +879,17 @@ export class BusinessRulesEngine {
         poHeader,
       };
 
-      for (const rule of rules) {
-        // Check if rule applies to this intent category
+      for (const guardrail of guardrails) {
+        // Check if guardrail applies to this intent category
         if (
-          rule.appliesTo !== 'all' &&
-          !rule.appliesTo.includes(definition.category)
+          guardrail.appliesTo !== 'all' &&
+          !guardrail.appliesTo.includes(definition.category)
         ) {
           continue;
         }
 
         checksPerformed++;
-        const result = rule.evaluate(ctx);
+        const result = guardrail.evaluate(ctx);
         if (result) {
           if (Array.isArray(result)) {
             allViolations.push(...result);
@@ -798,18 +897,18 @@ export class BusinessRulesEngine {
             allViolations.push(result);
           }
           allChecks.push({
-            ruleId: rule.id,
-            ruleName: rule.name,
-            description: rule.description,
+            ruleId: guardrail.id,
+            ruleName: guardrail.name,
+            description: guardrail.description,
             intentId: intent.intentId,
             passed: false,
-            severity: rule.severity,
+            severity: guardrail.severity,
           });
         } else {
           allChecks.push({
-            ruleId: rule.id,
-            ruleName: rule.name,
-            description: rule.description,
+            ruleId: guardrail.id,
+            ruleName: guardrail.name,
+            description: guardrail.description,
             intentId: intent.intentId,
             passed: true,
           });
