@@ -1654,7 +1654,7 @@ function DecomposerWarning({ item }: { item: ProgressItem }) {
   );
 }
 
-// --- Guard violation card (business rules engine results) ---
+// --- Guard violation card (SAP security guardrails results) ---
 
 function GuardViolationCard({ item }: { item: ProgressItem }) {
   const meta = item.metadata ?? {};

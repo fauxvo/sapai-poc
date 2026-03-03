@@ -5,7 +5,7 @@ export { MessageDecomposer } from './MessageDecomposer.js';
 export { IntentParser } from './IntentParser.js';
 export { Validator } from './Validator.js';
 export { EntityResolver } from './EntityResolver.js';
-export { BusinessRulesEngine } from './BusinessRulesEngine.js';
+export { SecurityGuardrailsEngine } from './SecurityGuardrailsEngine.js';
 export { PlanBuilder } from './PlanBuilder.js';
 export { Executor } from './Executor.js';
 export { intentRegistry, intentMap } from './intents/index.js';

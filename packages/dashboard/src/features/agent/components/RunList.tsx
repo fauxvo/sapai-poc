@@ -24,6 +24,45 @@ export function RunList() {
   const deleteRunMutation = useDeleteRun();
   const [deleteTarget, setDeleteTarget] = useState<PipelineRun | null>(null);
 
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = e.clipboardData.getData('text/plain');
+    if (!pasted) return;
+
+    // Check for email format (has a Subject: line)
+    const subjectMatch = pasted.match(/^Subject:\s*(.+)$/m);
+
+    if (subjectMatch) {
+      e.preventDefault();
+
+      // Auto-fill run name from Subject (only if name is empty)
+      if (!name.trim()) {
+        setName(subjectMatch[1].trim());
+      }
+
+      // Strip email header lines, keep the body
+      const headerPattern =
+        /^(Email\s*\d+:.*|Subject:\s*.*|From:\s*.*|To:\s*.*|Date:\s*.*|CC:\s*.*|Sent:\s*.*)$/i;
+      const body = pasted
+        .split('\n')
+        .filter((line) => !headerPattern.test(line.trim()))
+        .join('\n')
+        .trim();
+
+      setInput(body);
+      return;
+    }
+
+    // Non-email paste: trim trailing newlines if present
+    if (/\n\s*$/.test(pasted)) {
+      e.preventDefault();
+      const trimmed = pasted.trimEnd();
+      const { selectionStart, selectionEnd } = e.currentTarget;
+      const before = input.slice(0, selectionStart);
+      const after = input.slice(selectionEnd);
+      setInput(before + trimmed + after);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const message = input.trim();
@@ -69,6 +108,7 @@ export function RunList() {
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onPaste={handlePaste}
             placeholder="Describe what you want to do with SAP data..."
             rows={3}
             className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"

@@ -386,7 +386,7 @@ export interface CreateRunRequest {
   conversationId?: string;
 }
 
-// --- Business Rules / Guard Rails Types ---
+// --- SAP Security Guardrails Types ---
 
 export type GuardSeverity = 'block' | 'warn' | 'info';
 
@@ -426,7 +426,7 @@ export interface RuleCheckResult {
   severity?: GuardSeverity;
 }
 
-export interface BusinessRulesResult {
+export interface SecurityGuardrailsResult {
   /** false if any 'block'-severity violations exist */
   passed: boolean;
   /** All violations found */
