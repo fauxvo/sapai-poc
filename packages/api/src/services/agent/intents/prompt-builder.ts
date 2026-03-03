@@ -75,6 +75,8 @@ Today's date is ${today}.
 
 13. Messages may be EMAILS or forwarded correspondence — not just direct commands. Ignore greetings, small talk, signatures, and conversational filler. Focus ONLY on actionable SAP operations embedded in the message. A single email may contain multiple update requests (e.g. "Line 1: increase to 75, Line 3: decrease to 20" = two UPDATE_PO_ITEM intents). Extract ALL of them.
 
+14. For payment terms and incoterms: always output the exact SAP code (e.g., NT30, NT08, FOB), not natural language like "Net 30". Common mappings: "Net 30" = NT30, "Net 60" = NT60, "Net 8" = NT08, "immediate" = NT00 or 0001. If you cannot determine the exact code, output your best guess and flag in fieldConfidence alternatives.
+
 ## Supported Intents
 
 ${intentDocs}

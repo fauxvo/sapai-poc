@@ -44,6 +44,13 @@ const mockPurchaseOrderApi = {
     PAYMENT_TERMS: {},
     INCOTERMS_CLASSIFICATION: {},
     INCOTERMS_LOCATION_1: {},
+    INCOTERMS_VERSION: {},
+    INCOTERMS_LOCATION_2: {},
+    CASH_DISCOUNT_1_DAYS: {},
+    CASH_DISCOUNT_2_DAYS: {},
+    CASH_DISCOUNT_1_PERCENT: {},
+    CASH_DISCOUNT_2_PERCENT: {},
+    NET_PAYMENT_DAYS: {},
     CREATED_BY_USER: {},
     CREATION_DATE: {},
     LAST_CHANGE_DATE_TIME: {},
@@ -385,6 +392,37 @@ describe('PurchaseOrderService', () => {
       const result = await service.updateHeader('4500000001', changes);
 
       expect(result.success).toBe(true);
+    });
+  });
+
+  describe('updateHeader with incoterms', () => {
+    it('sets incotermsVersion and incotermsLocation2 on entity', async () => {
+      const existingPO = {
+        purchaseOrder: '4500000001',
+        supplier: '17300001',
+        incotermsVersion: '',
+        incotermsLocation2: '',
+      };
+      mockGetByKey.mockReturnValue({
+        execute: vi.fn().mockResolvedValue(existingPO),
+      });
+      mockUpdate.mockReturnValue({
+        execute: vi.fn().mockResolvedValue({
+          ...existingPO,
+          incotermsVersion: '2020',
+          incotermsLocation2: 'Port of LA',
+        }),
+      });
+
+      const changes: UpdatePOHeaderInput = {
+        incotermsVersion: '2020',
+        incotermsLocation2: 'Port of LA',
+      };
+      const result = await service.updateHeader('4500000001', changes);
+
+      expect(result.success).toBe(true);
+      expect(existingPO.incotermsVersion).toBe('2020');
+      expect(existingPO.incotermsLocation2).toBe('Port of LA');
     });
   });
 

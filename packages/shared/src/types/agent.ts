@@ -5,7 +5,7 @@ export type ConversationStatus = 'active' | 'archived';
 export type SourceType = 'chat' | 'ticket' | 'email';
 export type IntentCategory = 'read' | 'create' | 'update' | 'delete';
 export type ConfirmationPolicy = 'always' | 'never' | 'write_only';
-export type ResolutionStrategy = 'exact' | 'fuzzy_lookup';
+export type ResolutionStrategy = 'exact' | 'fuzzy_lookup' | 'reference_lookup';
 export type ResolutionConfidence = 'exact' | 'high' | 'low' | 'ambiguous';
 export type PlanStatus =
   | 'pending'
@@ -147,6 +147,7 @@ export interface POHeaderSummary {
   purchasingGroup: string;
   currency: string;
   paymentTerms: string;
+  incotermsClassification: string;
   createdBy: string;
   creationDate: string;
   isDeleted: boolean;
@@ -499,3 +500,25 @@ export interface DecompositionResult {
   /** Human-readable summary of what was decomposed */
   summary?: string;
 }
+
+// --- Reference Entity Mappings ---
+
+/**
+ * Maps entity types (used in ResolvedEntity.entityType) to their
+ * corresponding SAP field names (used in extractedFields / API body).
+ */
+export const ENTITY_TYPE_TO_FIELD: Record<string, string> = {
+  paymentTerm: 'paymentTerms',
+  incoterm: 'incotermsClassification',
+};
+
+/** Human-readable labels for entity types and SAP field names. */
+export const FIELD_LABELS: Record<string, string> = {
+  paymentTerms: 'Payment Terms',
+  paymentTerm: 'Payment Terms',
+  incotermsClassification: 'Incoterms',
+  incoterm: 'Incoterms',
+  incotermsVersion: 'Incoterms Version',
+  incotermsLocation1: 'Incoterms Location',
+  incotermsLocation2: 'Incoterms Location 2',
+};

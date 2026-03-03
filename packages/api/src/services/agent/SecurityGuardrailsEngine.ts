@@ -846,6 +846,73 @@ const guardrails: SecurityGuardrail[] = [
       return violations.length > 0 ? violations : null;
     },
   },
+  // -----------------------------------------------------------------------
+  // 22. INVALID_PAYMENT_TERMS — block when no valid payment term code resolved
+  // -----------------------------------------------------------------------
+  {
+    id: 'INVALID_PAYMENT_TERMS',
+    name: 'Invalid Payment Terms',
+    description:
+      'Blocks when payment terms value cannot be resolved to a valid SAP code',
+    severity: 'block',
+    appliesTo: ['update', 'create'],
+    evaluate(ctx) {
+      const paymentTerms = ctx.intent.extractedFields.paymentTerms;
+      if (paymentTerms === undefined || paymentTerms === null) return null;
+
+      const entity = ctx.resolvedEntities.find(
+        (e) => e.entityType === 'paymentTerm' && e.confidence === 'low',
+      );
+      if (!entity) return null;
+
+      const available = (entity.metadata?.availableValues as string[]) ?? [];
+      return {
+        ruleId: 'INVALID_PAYMENT_TERMS',
+        ruleName: 'Invalid Payment Terms',
+        severity: 'block',
+        intentId: ctx.intent.intentId,
+        field: 'paymentTerms',
+        message: `"${entity.originalValue}" is not a recognized payment terms code.${available.length > 0 ? ` Valid codes: ${available.join(', ')}` : ''}`,
+        currentValue: entity.originalValue,
+        suggestedFix:
+          'Use one of: NT00, NT08, NT15, NT30, NT45, NT60, 0001-0004',
+      };
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // 23. INVALID_INCOTERMS — block when no valid incoterms code resolved
+  // -----------------------------------------------------------------------
+  {
+    id: 'INVALID_INCOTERMS',
+    name: 'Invalid Incoterms',
+    description:
+      'Blocks when incoterms classification cannot be resolved to a valid code',
+    severity: 'block',
+    appliesTo: ['update', 'create'],
+    evaluate(ctx) {
+      const incoterms = ctx.intent.extractedFields.incotermsClassification;
+      if (incoterms === undefined || incoterms === null) return null;
+
+      const entity = ctx.resolvedEntities.find(
+        (e) => e.entityType === 'incoterm' && e.confidence === 'low',
+      );
+      if (!entity) return null;
+
+      const available = (entity.metadata?.availableValues as string[]) ?? [];
+      return {
+        ruleId: 'INVALID_INCOTERMS',
+        ruleName: 'Invalid Incoterms',
+        severity: 'block',
+        intentId: ctx.intent.intentId,
+        field: 'incotermsClassification',
+        message: `"${entity.originalValue}" is not a recognized Incoterms code.${available.length > 0 ? ` Valid codes: ${available.join(', ')}` : ''}`,
+        currentValue: entity.originalValue,
+        suggestedFix:
+          'Use one of: CFR, CIF, CIP, CPT, DAP, DPU, DDP, EXW, FAS, FCA, FOB',
+      };
+    },
+  },
 ];
 
 // ---------------------------------------------------------------------------

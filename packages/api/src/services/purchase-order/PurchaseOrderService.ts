@@ -35,6 +35,13 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
           purchaseOrderApi.schema.PAYMENT_TERMS,
           purchaseOrderApi.schema.INCOTERMS_CLASSIFICATION,
           purchaseOrderApi.schema.INCOTERMS_LOCATION_1,
+          purchaseOrderApi.schema.INCOTERMS_VERSION,
+          purchaseOrderApi.schema.INCOTERMS_LOCATION_2,
+          purchaseOrderApi.schema.CASH_DISCOUNT_1_DAYS,
+          purchaseOrderApi.schema.CASH_DISCOUNT_2_DAYS,
+          purchaseOrderApi.schema.CASH_DISCOUNT_1_PERCENT,
+          purchaseOrderApi.schema.CASH_DISCOUNT_2_PERCENT,
+          purchaseOrderApi.schema.NET_PAYMENT_DAYS,
           purchaseOrderApi.schema.CREATED_BY_USER,
           purchaseOrderApi.schema.CREATION_DATE,
           purchaseOrderApi.schema.LAST_CHANGE_DATE_TIME,
@@ -77,6 +84,7 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
           purchaseOrderApi.schema.PURCHASING_GROUP,
           purchaseOrderApi.schema.PURCHASE_ORDER_DATE,
           purchaseOrderApi.schema.DOCUMENT_CURRENCY,
+          purchaseOrderApi.schema.PAYMENT_TERMS,
           purchaseOrderApi.schema.CREATED_BY_USER,
           purchaseOrderApi.schema.CREATION_DATE,
           purchaseOrderApi.schema.PURCHASING_DOCUMENT_DELETION_CODE,
@@ -231,6 +239,10 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
         existing.incotermsClassification = changes.incotermsClassification;
       if (changes.incotermsLocation1 !== undefined)
         existing.incotermsLocation1 = changes.incotermsLocation1;
+      if (changes.incotermsVersion !== undefined)
+        existing.incotermsVersion = changes.incotermsVersion;
+      if (changes.incotermsLocation2 !== undefined)
+        existing.incotermsLocation2 = changes.incotermsLocation2;
 
       return purchaseOrderApi
         .requestBuilder()
