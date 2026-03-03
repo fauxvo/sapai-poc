@@ -811,6 +811,13 @@ const guardrails: SecurityGuardrail[] = [
         // and NONE of them matched or partially matched — strong indicator of
         // wrong entity.  `matchCount` only counts 'match'; `partial` signals
         // indicate *some* correlation so we must not treat them as failures.
+        //
+        // Known gap: when the Corroborator produces only 1 available signal
+        // for a write intent (e.g. quantity_match returns null because no
+        // originalValue was parsed), a single hard mismatch won't trigger
+        // this guardrail.  UNIT_COHERENCE_MISMATCH (rule 20) and
+        // LOW_CONFIDENCE_ENTITY (rule 19) partially cover those cases, but
+        // not all single-signal scenarios are caught.
         const evaluated = corr.signals.filter(
           (s) => s.result !== 'unavailable',
         );

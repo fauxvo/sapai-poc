@@ -28,8 +28,17 @@ export function RunList() {
     const pasted = e.clipboardData.getData('text/plain');
     if (!pasted) return;
 
-    // Check for email format (has a Subject: line)
-    const subjectMatch = pasted.match(/^Subject:\s*(.+)$/m);
+    // Detect email format: require Subject: within the first 10 lines
+    // (the header block) to avoid false positives on body text like
+    // "Subject: still unclear after the last meeting".
+    const firstLines = pasted.split('\n', 10);
+    const headerPattern =
+      /^(Email\s*\d+:.*|Subject:\s*.*|From:\s*.*|To:\s*.*|Date:\s*.*|CC:\s*.*|Sent:\s*.*)$/i;
+    const hasHeaderBlock = firstLines.some((l) => /^Subject:\s/i.test(l.trim()))
+      && firstLines.filter((l) => headerPattern.test(l.trim())).length >= 2;
+    const subjectMatch = hasHeaderBlock
+      ? pasted.match(/^Subject:\s*(.+)$/m)
+      : null;
 
     if (subjectMatch) {
       e.preventDefault();
@@ -42,19 +51,17 @@ export function RunList() {
       // Strip the email header block (everything before the first blank line).
       // Only lines in the header block are stripped — body lines like
       // "Date: we need this by Q1" are preserved.
-      const headerPattern =
-        /^(Email\s*\d+:.*|Subject:\s*.*|From:\s*.*|To:\s*.*|Date:\s*.*|CC:\s*.*|Sent:\s*.*)$/i;
       const lines = pasted.split('\n');
       let headerEnded = false;
       const bodyLines: string[] = [];
       for (const line of lines) {
         if (!headerEnded) {
           if (line.trim() === '') {
-            headerEnded = true; // blank line = end of header block
+            headerEnded = true;
           } else if (headerPattern.test(line.trim())) {
-            continue; // skip header line
+            continue;
           } else {
-            headerEnded = true; // non-header, non-blank = body started
+            headerEnded = true;
             bodyLines.push(line);
           }
         } else {
@@ -63,7 +70,13 @@ export function RunList() {
       }
       const body = bodyLines.join('\n').trim();
 
-      setInput(body);
+      // Insert at cursor when textarea already has content; replace when empty
+      if (input.trim()) {
+        const { selectionStart, selectionEnd } = e.currentTarget;
+        setInput(input.slice(0, selectionStart) + body + input.slice(selectionEnd));
+      } else {
+        setInput(body);
+      }
       return;
     }
 
