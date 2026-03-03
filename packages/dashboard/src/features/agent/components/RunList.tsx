@@ -39,14 +39,29 @@ export function RunList() {
         setName(subjectMatch[1].trim());
       }
 
-      // Strip email header lines, keep the body
+      // Strip the email header block (everything before the first blank line).
+      // Only lines in the header block are stripped — body lines like
+      // "Date: we need this by Q1" are preserved.
       const headerPattern =
         /^(Email\s*\d+:.*|Subject:\s*.*|From:\s*.*|To:\s*.*|Date:\s*.*|CC:\s*.*|Sent:\s*.*)$/i;
-      const body = pasted
-        .split('\n')
-        .filter((line) => !headerPattern.test(line.trim()))
-        .join('\n')
-        .trim();
+      const lines = pasted.split('\n');
+      let headerEnded = false;
+      const bodyLines: string[] = [];
+      for (const line of lines) {
+        if (!headerEnded) {
+          if (line.trim() === '') {
+            headerEnded = true; // blank line = end of header block
+          } else if (headerPattern.test(line.trim())) {
+            continue; // skip header line
+          } else {
+            headerEnded = true; // non-header, non-blank = body started
+            bodyLines.push(line);
+          }
+        } else {
+          bodyLines.push(line);
+        }
+      }
+      const body = bodyLines.join('\n').trim();
 
       setInput(body);
       return;

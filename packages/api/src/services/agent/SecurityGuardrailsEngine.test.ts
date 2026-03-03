@@ -1005,6 +1005,60 @@ describe('SecurityGuardrailsEngine', () => {
     ).toBe(false);
   });
 
+  it('does not block when corroboration signals are partial (not mismatch)', () => {
+    const partialSignals: ResolvedEntity = {
+      originalValue: 'line 1',
+      resolvedValue: '00010',
+      resolvedLabel: 'Item 00010 — Brake Assembly',
+      confidence: 'exact',
+      matchType: 'numeric_pad',
+      entityType: 'purchaseOrderItem',
+      metadata: { itemNumber: '00010', quantity: 100, unit: 'EA' },
+      corroboration: {
+        initialConfidence: 0.85,
+        finalConfidence: 0.75,
+        signals: [
+          {
+            id: 'quantity_match',
+            label: 'Quantity',
+            userClaim: '100 pieces',
+            sapValue: '100 EA',
+            result: 'partial',
+            weight: 0.25,
+            explanation: 'Numeric values match but unit phrasing differs.',
+          },
+          {
+            id: 'description_match',
+            label: 'Description',
+            userClaim: 'brakes',
+            sapValue: 'Brake Assembly Kit',
+            result: 'partial',
+            weight: 0.2,
+            explanation: 'Partial keyword overlap.',
+          },
+        ],
+        matchCount: 0,
+        signalCount: 2,
+      },
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_ITEM', {
+          poNumber: '4500000001',
+          itemIdentifier: 'line 1',
+          quantity: 150,
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), partialSignals],
+      },
+    ]);
+
+    // partial signals indicate *some* correlation — should NOT block
+    expect(
+      result.violations.some((v) => v.ruleId === 'CORROBORATION_FAILURE'),
+    ).toBe(false);
+  });
+
   it('passes corroboration check with only 1 signal evaluated', () => {
     const singleSignal: ResolvedEntity = {
       originalValue: 'line 1',

@@ -808,10 +808,18 @@ const guardrails: SecurityGuardrail[] = [
         if (!corr) continue;
 
         // Only flag when we have enough data to judge (≥2 signals evaluated)
-        // and NONE of them matched — strong indicator of wrong entity
-        if (corr.signalCount >= 2 && corr.matchCount === 0) {
-          const mismatched = corr.signals
-            .filter((s) => s.result === 'mismatch')
+        // and NONE of them matched or partially matched — strong indicator of
+        // wrong entity.  `matchCount` only counts 'match'; `partial` signals
+        // indicate *some* correlation so we must not treat them as failures.
+        const evaluated = corr.signals.filter(
+          (s) => s.result !== 'unavailable',
+        );
+        const hasAnyPositive = evaluated.some(
+          (s) => s.result === 'match' || s.result === 'partial',
+        );
+
+        if (evaluated.length >= 2 && !hasAnyPositive) {
+          const details = evaluated
             .map((s) => `${s.label}: user="${s.userClaim}" vs SAP="${s.sapValue}"`)
             .join('; ');
 
@@ -820,7 +828,7 @@ const guardrails: SecurityGuardrail[] = [
             ruleName: 'Corroboration Failure',
             severity: 'block',
             intentId: ctx.intent.intentId,
-            message: `None of the corroboration signals matched for "${entity.originalValue}" → ${entity.resolvedLabel ?? entity.resolvedValue}. The user's description of this item does not match SAP data. Mismatches: ${mismatched}`,
+            message: `None of the corroboration signals matched for "${entity.originalValue}" → ${entity.resolvedLabel ?? entity.resolvedValue}. The user's description of this item does not match SAP data. Mismatches: ${details}`,
             currentValue: entity.originalValue,
             sapValue: entity.resolvedValue,
             suggestedFix:
