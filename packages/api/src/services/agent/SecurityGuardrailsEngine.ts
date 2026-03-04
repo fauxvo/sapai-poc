@@ -940,7 +940,7 @@ const guardrails: SecurityGuardrail[] = [
         (entity.metadata?.availableValues as string[]) ??
         entity.candidates?.map((c) => c.resolvedValue) ??
         [];
-      const allCodes = INCOTERMS.map((t) => t.key).join(', ');
+      const allCodes = [...new Set(INCOTERMS.map((t) => t.key))].join(', ');
       return {
         ruleId: 'INVALID_INCOTERMS',
         ruleName: 'Invalid Incoterms',
