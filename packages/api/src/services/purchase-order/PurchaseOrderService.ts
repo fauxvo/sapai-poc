@@ -471,10 +471,17 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
     return this.execute(async () => {
       const { purchaseOrderItemApi } = this.svc;
 
-      // Read all items for this PO in one call to get ETags
+      // Read items for this PO, selecting only the fields we need for the
+      // merge + ETag. This avoids fetching every column on large POs.
       const allItems = await purchaseOrderItemApi
         .requestBuilder()
         .getAll()
+        .select(
+          purchaseOrderItemApi.schema.PURCHASE_ORDER_ITEM,
+          purchaseOrderItemApi.schema.ORDER_QUANTITY,
+          purchaseOrderItemApi.schema.PLANT,
+          purchaseOrderItemApi.schema.PURCHASE_ORDER_ITEM_TEXT,
+        )
         .filter(
           purchaseOrderItemApi.schema.PURCHASE_ORDER.equals(purchaseOrderId),
         )
@@ -554,10 +561,14 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
             return;
           }
           if (response.isSuccess()) {
-            resultMap.set(update.itemNumber, {
-              purchaseOrderItem: update.itemNumber,
-              success: true,
-            });
+            // Only write success if key isn't already occupied (e.g. by a
+            // DUPLICATE error recorded during the dedup pass above).
+            if (!resultMap.has(update.itemNumber)) {
+              resultMap.set(update.itemNumber, {
+                purchaseOrderItem: update.itemNumber,
+                success: true,
+              });
+            }
           } else {
             const errBody = response.isError() ? response : undefined;
             const sapErr = errBody?.body?.error;

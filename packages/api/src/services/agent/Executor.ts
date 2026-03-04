@@ -90,8 +90,12 @@ const BATCH_ITEM_WRITABLE_FIELDS = new Set([
   'description',
 ]);
 
-/** Strip unauthorized fields from a body, returning the list of removed keys. */
-function enforceWhitelist(
+/**
+ * Strip unauthorized fields from `body` **in place**, returning the list of
+ * removed keys. Callers must pass a shallow copy if the original must not be
+ * mutated.
+ */
+function stripDisallowedFields(
   body: Record<string, unknown>,
   whitelist: Set<string>,
 ): string[] {
@@ -160,7 +164,7 @@ export class Executor {
           );
         }
         action = { ...action, apiCall: { ...action.apiCall, body: bodyCopy } };
-        const stripped = enforceWhitelist(bodyCopy, whitelist);
+        const stripped = stripDisallowedFields(bodyCopy, whitelist);
 
         // For batch updates, also enforce per-item whitelist
         if (
@@ -172,7 +176,7 @@ export class Executor {
             unknown
           >[]) {
             stripped.push(
-              ...enforceWhitelist(item, BATCH_ITEM_WRITABLE_FIELDS),
+              ...stripDisallowedFields(item, BATCH_ITEM_WRITABLE_FIELDS),
             );
           }
         }

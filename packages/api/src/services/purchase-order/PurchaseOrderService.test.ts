@@ -295,7 +295,7 @@ describe('PurchaseOrderService', () => {
       const filterMock = vi.fn().mockReturnValue({
         execute: vi.fn().mockResolvedValue(mockItems),
       });
-      mockGetAll.mockReturnValue({ filter: filterMock });
+      mockGetAll.mockReturnValue({ select: vi.fn().mockReturnValue({ filter: filterMock }), filter: filterMock });
 
       const result = await service.getItems('4500000001');
 
@@ -311,7 +311,7 @@ describe('PurchaseOrderService', () => {
       const filterMock = vi.fn().mockReturnValue({
         execute: vi.fn().mockResolvedValue([]),
       });
-      mockGetAll.mockReturnValue({ filter: filterMock });
+      mockGetAll.mockReturnValue({ select: vi.fn().mockReturnValue({ filter: filterMock }), filter: filterMock });
       // PO existence check fails with 404
       const sapError = new Error('Not found');
       (sapError as unknown as Record<string, unknown>).response = {
@@ -678,7 +678,7 @@ describe('PurchaseOrderService', () => {
       const filterMock = vi.fn().mockReturnValue({
         execute: vi.fn().mockResolvedValue(mockItems),
       });
-      mockGetAll.mockReturnValue({ filter: filterMock });
+      mockGetAll.mockReturnValue({ select: vi.fn().mockReturnValue({ filter: filterMock }), filter: filterMock });
 
       mockBatchExecute.mockResolvedValue([
         makeSuccessResponse(),
@@ -708,7 +708,7 @@ describe('PurchaseOrderService', () => {
       const filterMock = vi.fn().mockReturnValue({
         execute: vi.fn().mockResolvedValue(mockItems),
       });
-      mockGetAll.mockReturnValue({ filter: filterMock });
+      mockGetAll.mockReturnValue({ select: vi.fn().mockReturnValue({ filter: filterMock }), filter: filterMock });
 
       mockBatchExecute.mockResolvedValue([makeSuccessResponse()]);
 
@@ -740,7 +740,7 @@ describe('PurchaseOrderService', () => {
       const filterMock = vi.fn().mockReturnValue({
         execute: vi.fn().mockResolvedValue(mockItems),
       });
-      mockGetAll.mockReturnValue({ filter: filterMock });
+      mockGetAll.mockReturnValue({ select: vi.fn().mockReturnValue({ filter: filterMock }), filter: filterMock });
 
       mockBatchExecute.mockResolvedValue([
         makeSuccessResponse(),
@@ -771,7 +771,7 @@ describe('PurchaseOrderService', () => {
       const filterMock = vi.fn().mockReturnValue({
         execute: vi.fn().mockResolvedValue(mockItems),
       });
-      mockGetAll.mockReturnValue({ filter: filterMock });
+      mockGetAll.mockReturnValue({ select: vi.fn().mockReturnValue({ filter: filterMock }), filter: filterMock });
 
       mockBatchExecute.mockResolvedValue([makeSuccessResponse()]);
 
@@ -798,7 +798,7 @@ describe('PurchaseOrderService', () => {
       const filterMock = vi.fn().mockReturnValue({
         execute: vi.fn().mockRejectedValue(sapError),
       });
-      mockGetAll.mockReturnValue({ filter: filterMock });
+      mockGetAll.mockReturnValue({ select: vi.fn().mockReturnValue({ filter: filterMock }), filter: filterMock });
 
       const result = await service.updateItemsBatch('9999999999', {
         items: [{ itemNumber: '10', quantity: 200 }],
