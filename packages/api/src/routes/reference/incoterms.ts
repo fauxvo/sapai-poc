@@ -72,7 +72,7 @@ export const UNIQUE_INCOTERMS = [
       .sort((a, b) => a.version.localeCompare(b.version))
       .map((t) => [t.key, t] as const),
   ).values(),
-];
+].sort((a, b) => a.key.localeCompare(b.key));
 
 app.openapi(listRoute, (c) => {
   return c.json(

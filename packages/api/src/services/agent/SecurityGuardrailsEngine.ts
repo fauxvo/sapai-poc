@@ -80,7 +80,7 @@ function extractItemMeta(
 
 const VALID_INCOTERMS_VERSIONS: string[] = [
   ...new Set(INCOTERMS.map((t) => t.version)),
-];
+].sort();
 
 const INCOTERMS_CODE_VERSIONS: Map<string, Set<string>> = new Map();
 for (const t of INCOTERMS) {
