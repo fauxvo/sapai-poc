@@ -414,6 +414,17 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
       const results: BatchDeleteItemResult[] = input.items.map(
         (itemNumber, index) => {
           const response = responses[index];
+          if (!response) {
+            return {
+              purchaseOrderItem: itemNumber,
+              success: false as const,
+              error: {
+                httpStatus: 500,
+                code: 'BATCH_MISMATCH',
+                message: 'No response received for this item',
+              },
+            };
+          }
 
           if (response.isSuccess()) {
             return { purchaseOrderItem: itemNumber, success: true };
@@ -509,6 +520,18 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
 
         updatable.forEach((update, batchIndex) => {
           const response = responses[batchIndex];
+          if (!response) {
+            resultMap.set(update.itemNumber, {
+              purchaseOrderItem: update.itemNumber,
+              success: false,
+              error: {
+                httpStatus: 500,
+                code: 'BATCH_MISMATCH',
+                message: 'No response received for this item',
+              },
+            });
+            return;
+          }
           if (response.isSuccess()) {
             resultMap.set(update.itemNumber, {
               purchaseOrderItem: update.itemNumber,

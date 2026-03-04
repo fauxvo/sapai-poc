@@ -82,7 +82,7 @@ export type UpdatePOItemInput = z.infer<typeof UpdatePOItemInputSchema>;
 export type PurchaseOrderFilters = z.infer<typeof PurchaseOrderFiltersSchema>;
 
 export const BatchDeleteItemsInputSchema = z.object({
-  items: z.array(z.string().min(1)).min(1).max(100),
+  items: z.array(z.string().regex(/^\d+$/, 'Item number must be numeric')).min(1).max(100),
 });
 
 export const BatchDeleteItemResultSchema = z.object({
@@ -111,7 +111,7 @@ export type BatchDeleteResult = z.infer<typeof BatchDeleteResultSchema>;
 
 export const BatchUpdateItemInputSchema = z
   .object({
-    itemNumber: z.string().min(1),
+    itemNumber: z.string().regex(/^\d+$/, 'Item number must be numeric'),
     // See UpdatePOItemInputSchema.quantity for zero-quantity SAP caveats.
     quantity: z.number().nonnegative().optional(),
     plant: z.string().optional(),
