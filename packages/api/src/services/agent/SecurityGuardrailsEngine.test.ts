@@ -1511,6 +1511,156 @@ describe('SecurityGuardrailsEngine', () => {
   });
 
   // -----------------------------------------------------------------------
+  // INVALID_INCOTERMS_VERSION
+  // -----------------------------------------------------------------------
+  it('blocks when incotermsVersion is not a recognized version', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsVersion: '2025',
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.field).toBe('incotermsVersion');
+    expect(block!.message).toContain('2025');
+    expect(block!.suggestedFix).toContain('2020');
+  });
+
+  it('blocks when incotermsVersion is an empty string', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsVersion: '',
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+  });
+
+  it('passes when incotermsVersion is valid', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsVersion: '2020',
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+      ),
+    ).toBe(false);
+  });
+
+  // -----------------------------------------------------------------------
+  // INVALID_INCOTERMS_LOCATION1
+  // -----------------------------------------------------------------------
+  it('blocks when incotermsLocation1 exceeds SAP maximum length', () => {
+    const longLocation = 'A'.repeat(71);
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsLocation1: longLocation,
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_LOCATION1',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.field).toBe('incotermsLocation1');
+    expect(block!.message).toContain('71 characters');
+  });
+
+  it('passes when incotermsLocation1 is within limit', () => {
+    const validLocation = 'A'.repeat(70);
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsLocation1: validLocation,
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_INCOTERMS_LOCATION1',
+      ),
+    ).toBe(false);
+  });
+
+  // -----------------------------------------------------------------------
+  // INVALID_INCOTERMS_LOCATION2
+  // -----------------------------------------------------------------------
+  it('blocks when incotermsLocation2 exceeds SAP maximum length', () => {
+    const longLocation = 'A'.repeat(71);
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsLocation2: longLocation,
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_LOCATION2',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.field).toBe('incotermsLocation2');
+    expect(block!.message).toContain('71 characters');
+  });
+
+  it('passes when incotermsLocation2 is within limit', () => {
+    const validLocation = 'A'.repeat(70);
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsLocation2: validLocation,
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_INCOTERMS_LOCATION2',
+      ),
+    ).toBe(false);
+  });
+
+  // -----------------------------------------------------------------------
   // Multiple violations in one evaluation
   // -----------------------------------------------------------------------
   it('collects multiple violations from one intent', () => {

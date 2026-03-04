@@ -75,6 +75,16 @@ function extractItemMeta(
 }
 
 // ---------------------------------------------------------------------------
+// Pre-computed constants derived from immutable reference data
+// ---------------------------------------------------------------------------
+
+const VALID_INCOTERMS_VERSIONS: string[] = [
+  ...new Set(INCOTERMS.map((t) => t.version)),
+];
+
+const SAP_INCOTERMS_LOCATION_MAX_LENGTH = 70;
+
+// ---------------------------------------------------------------------------
 // SAP Security Guardrail Definitions
 // ---------------------------------------------------------------------------
 
@@ -930,6 +940,95 @@ const guardrails: SecurityGuardrail[] = [
         message: `"${entity.originalValue}" could not be confidently resolved to an Incoterms code.${available.length > 0 ? ` Candidates: ${available.join(', ')}` : ''}`,
         currentValue: entity.originalValue,
         suggestedFix: `Use one of: ${allCodes}`,
+      };
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // 24. INVALID_INCOTERMS_VERSION — block when version is not recognized
+  // -----------------------------------------------------------------------
+  {
+    id: 'INVALID_INCOTERMS_VERSION',
+    name: 'Invalid Incoterms Version',
+    description:
+      'Blocks when incotermsVersion is not a recognized version',
+    severity: 'block',
+    appliesTo: ['update', 'create'],
+    evaluate(ctx) {
+      const version = ctx.intent.extractedFields.incotermsVersion;
+      if (version === undefined || version === null) return null;
+
+      if (VALID_INCOTERMS_VERSIONS.includes(String(version))) return null;
+
+      return {
+        ruleId: 'INVALID_INCOTERMS_VERSION',
+        ruleName: 'Invalid Incoterms Version',
+        severity: 'block',
+        intentId: ctx.intent.intentId,
+        field: 'incotermsVersion',
+        message: `"${version}" is not a recognized Incoterms version.`,
+        currentValue: String(version),
+        suggestedFix: `Use one of: ${VALID_INCOTERMS_VERSIONS.join(', ')}`,
+      };
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // 25. INVALID_INCOTERMS_LOCATION1 — block when location1 exceeds max length
+  // -----------------------------------------------------------------------
+  {
+    id: 'INVALID_INCOTERMS_LOCATION1',
+    name: 'Invalid Incoterms Location 1',
+    description:
+      'Blocks when incotermsLocation1 exceeds SAP maximum length',
+    severity: 'block',
+    appliesTo: ['update', 'create'],
+    evaluate(ctx) {
+      const location = ctx.intent.extractedFields.incotermsLocation1;
+      if (location === undefined || location === null) return null;
+
+      const value = String(location);
+      if (value.length <= SAP_INCOTERMS_LOCATION_MAX_LENGTH) return null;
+
+      return {
+        ruleId: 'INVALID_INCOTERMS_LOCATION1',
+        ruleName: 'Invalid Incoterms Location 1',
+        severity: 'block',
+        intentId: ctx.intent.intentId,
+        field: 'incotermsLocation1',
+        message: `Incoterms location 1 is ${value.length} characters — SAP maximum is ${SAP_INCOTERMS_LOCATION_MAX_LENGTH}.`,
+        currentValue: value,
+        suggestedFix: `Shorten the location text to ${SAP_INCOTERMS_LOCATION_MAX_LENGTH} characters or fewer.`,
+      };
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // 26. INVALID_INCOTERMS_LOCATION2 — block when location2 exceeds max length
+  // -----------------------------------------------------------------------
+  {
+    id: 'INVALID_INCOTERMS_LOCATION2',
+    name: 'Invalid Incoterms Location 2',
+    description:
+      'Blocks when incotermsLocation2 exceeds SAP maximum length',
+    severity: 'block',
+    appliesTo: ['update', 'create'],
+    evaluate(ctx) {
+      const location = ctx.intent.extractedFields.incotermsLocation2;
+      if (location === undefined || location === null) return null;
+
+      const value = String(location);
+      if (value.length <= SAP_INCOTERMS_LOCATION_MAX_LENGTH) return null;
+
+      return {
+        ruleId: 'INVALID_INCOTERMS_LOCATION2',
+        ruleName: 'Invalid Incoterms Location 2',
+        severity: 'block',
+        intentId: ctx.intent.intentId,
+        field: 'incotermsLocation2',
+        message: `Incoterms location 2 is ${value.length} characters — SAP maximum is ${SAP_INCOTERMS_LOCATION_MAX_LENGTH}.`,
+        currentValue: value,
+        suggestedFix: `Shorten the location text to ${SAP_INCOTERMS_LOCATION_MAX_LENGTH} characters or fewer.`,
       };
     },
   },
