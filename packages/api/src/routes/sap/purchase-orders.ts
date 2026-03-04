@@ -324,7 +324,10 @@ const batchDeleteItemsRoute = createRoute({
   summary: 'Batch delete purchase order items',
   description:
     'Deletes multiple PO line items in a single OData $batch request. ' +
-    'Each item is sent in its own changeset for partial-success semantics.',
+    'Each item is sent in its own changeset for partial-success semantics. ' +
+    'Returns HTTP 200 with per-item results even when some or all items ' +
+    'fail — callers must inspect totalFailed and individual results ' +
+    'rather than relying on the HTTP status code alone.',
   request: {
     params: z.object({ id: z.string().min(1) }),
     body: jsonContent(BatchDeleteInputSchema, 'Item numbers to delete'),
@@ -352,7 +355,10 @@ const batchUpdateItemsRoute = createRoute({
     'Price changes are not allowed — prices are negotiated contract terms. ' +
     'Quantity accepts 0 but SAP behaviour varies by document type — ' +
     'some treat zero-quantity as a soft-deletion signal (see updateItem). ' +
-    'Each item is sent in its own changeset for partial-success semantics.',
+    'Each item is sent in its own changeset for partial-success semantics. ' +
+    'Returns HTTP 200 with per-item results even when some or all items ' +
+    'fail — callers must inspect totalFailed and individual results ' +
+    'rather than relying on the HTTP status code alone.',
   request: {
     params: z.object({ id: z.string().min(1) }),
     body: jsonContent(BatchUpdateInputSchema, 'Items with fields to update'),

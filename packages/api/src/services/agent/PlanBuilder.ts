@@ -284,9 +284,7 @@ export class PlanBuilder {
 
       for (let j = 0; j < group.length; j++) {
         const action = group[j].action;
-        if (action.apiCall.body) {
-          items.push({ itemNumber: extracted[j], ...action.apiCall.body });
-        }
+        items.push({ itemNumber: extracted[j], ...action.apiCall.body });
         allEntities.push(...action.resolvedEntities);
         itemDescriptions.push(action.description);
       }

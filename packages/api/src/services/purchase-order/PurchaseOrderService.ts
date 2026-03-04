@@ -22,6 +22,15 @@ import type {
   BatchUpdateItemResult,
 } from './types.js';
 
+/**
+ * SAP PO item numbers are always 5-digit zero-padded strings (e.g. '00010').
+ * Callers and the LLM typically supply non-padded values ('10'). This helper
+ * normalises to the SAP format so map lookups against SDK-returned data work.
+ */
+function padItemNumber(itemNumber: string): string {
+  return itemNumber.padStart(5, '0');
+}
+
 export class PurchaseOrderService extends PurchaseOrderBaseService {
   private readonly svc = purchaseOrderService();
 
@@ -453,6 +462,8 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
         )
         .execute(this.destination);
 
+      // SAP returns zero-padded item numbers ('00010'); callers may send
+      // non-padded ('10'). Key the map by the padded form so lookups match.
       const itemMap = new Map(
         allItems.map((item) => [item.purchaseOrderItem, item]),
       );
@@ -462,7 +473,8 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
       const updatable: typeof input.items = [];
 
       for (const update of input.items) {
-        const existing = itemMap.get(update.itemNumber);
+        const padded = padItemNumber(update.itemNumber);
+        const existing = itemMap.get(padded);
         if (!existing) {
           resultMap.set(update.itemNumber, {
             purchaseOrderItem: update.itemNumber,
@@ -487,7 +499,7 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
       // Batch-update items that were found
       if (updatable.length > 0) {
         const changesets = updatable.map((update) => {
-          const entity = itemMap.get(update.itemNumber)!;
+          const entity = itemMap.get(padItemNumber(update.itemNumber))!;
           return changeset(
             purchaseOrderItemApi.requestBuilder().update(entity),
           );

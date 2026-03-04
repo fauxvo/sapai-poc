@@ -661,10 +661,10 @@ describe('PurchaseOrderService', () => {
     });
 
     it('reads all items then batch-updates successfully', async () => {
-      // Mock getAll to return existing items
+      // Mock getAll to return SAP-style zero-padded item numbers
       const mockItems = [
-        { purchaseOrderItem: '10', orderQuantity: 100, plant: '1710' },
-        { purchaseOrderItem: '20', orderQuantity: 50, plant: '1710' },
+        { purchaseOrderItem: '00010', orderQuantity: 100, plant: '1710' },
+        { purchaseOrderItem: '00020', orderQuantity: 50, plant: '1710' },
       ];
       const filterMock = vi.fn().mockReturnValue({
         execute: vi.fn().mockResolvedValue(mockItems),
@@ -676,6 +676,7 @@ describe('PurchaseOrderService', () => {
         makeSuccessResponse(),
       ]);
 
+      // Callers use non-padded item numbers — service must normalise
       const result = await service.updateItemsBatch('4500000001', {
         items: [
           { itemNumber: '10', quantity: 200 },
@@ -693,7 +694,7 @@ describe('PurchaseOrderService', () => {
 
     it('reports not-found items as failures', async () => {
       const mockItems = [
-        { purchaseOrderItem: '10', orderQuantity: 100, plant: '1710' },
+        { purchaseOrderItem: '00010', orderQuantity: 100, plant: '1710' },
       ];
       const filterMock = vi.fn().mockReturnValue({
         execute: vi.fn().mockResolvedValue(mockItems),
@@ -724,8 +725,8 @@ describe('PurchaseOrderService', () => {
 
     it('handles SAP batch update failure for individual items', async () => {
       const mockItems = [
-        { purchaseOrderItem: '10', orderQuantity: 100 },
-        { purchaseOrderItem: '20', orderQuantity: 50 },
+        { purchaseOrderItem: '00010', orderQuantity: 100 },
+        { purchaseOrderItem: '00020', orderQuantity: 50 },
       ];
       const filterMock = vi.fn().mockReturnValue({
         execute: vi.fn().mockResolvedValue(mockItems),
@@ -749,6 +750,32 @@ describe('PurchaseOrderService', () => {
       expect(result.data.totalSucceeded).toBe(1);
       expect(result.data.totalFailed).toBe(1);
       expect(result.data.results[1].error?.message).toBe('Value not allowed');
+    });
+
+    it('matches non-padded caller input to zero-padded SAP item numbers', async () => {
+      // SAP always returns 5-digit zero-padded item numbers.
+      // Callers (LLM, API) typically send non-padded ('10' not '00010').
+      // This test verifies the padding normalisation works end-to-end.
+      const mockItems = [
+        { purchaseOrderItem: '00010', orderQuantity: 100, plant: '1710' },
+      ];
+      const filterMock = vi.fn().mockReturnValue({
+        execute: vi.fn().mockResolvedValue(mockItems),
+      });
+      mockGetAll.mockReturnValue({ filter: filterMock });
+
+      mockBatchExecute.mockResolvedValue([makeSuccessResponse()]);
+
+      const result = await service.updateItemsBatch('4500000001', {
+        items: [{ itemNumber: '10', quantity: 999 }],
+      });
+
+      expect(result.success).toBe(true);
+      if (!result.success) return;
+      expect(result.data.totalSucceeded).toBe(1);
+      expect(result.data.totalFailed).toBe(0);
+      // Verify the changeset was created (item was found, not skipped)
+      expect(mockChangeset).toHaveBeenCalledTimes(1);
     });
 
     it('returns outer failure when read fails', async () => {
