@@ -1209,11 +1209,27 @@ describe('SecurityGuardrailsEngine', () => {
       resolvedValue: 'NT30',
       resolvedLabel: 'NT30 — Within 30 days Due net',
       confidence: 'ambiguous',
-      matchType: 'fuzzy',
+      matchType: 'net_days',
       entityType: 'paymentTerm',
-      metadata: {
-        candidates: ['NT30', '0003'],
-      },
+      metadata: {},
+      candidates: [
+        {
+          originalValue: 'net 30 days',
+          resolvedValue: 'NT30',
+          resolvedLabel: 'NT30 — Within 30 days Due net',
+          confidence: 'high',
+          matchType: 'net_days',
+          entityType: 'paymentTerm',
+        },
+        {
+          originalValue: 'net 30 days',
+          resolvedValue: '0003',
+          resolvedLabel: '0003 — 10 days 2%, 30 days net',
+          confidence: 'high',
+          matchType: 'net_days',
+          entityType: 'paymentTerm',
+        },
+      ],
     };
 
     const result = engine.evaluate([
@@ -1236,6 +1252,7 @@ describe('SecurityGuardrailsEngine', () => {
     expect(block).toBeDefined();
     expect(block!.severity).toBe('block');
     expect(block!.field).toBe('paymentTerms');
+    expect(block!.message).toContain('Candidates: NT30, 0003');
   });
 
   it('passes when payment terms resolved with exact confidence', () => {
@@ -1352,9 +1369,33 @@ describe('SecurityGuardrailsEngine', () => {
       confidence: 'ambiguous',
       matchType: 'fuzzy',
       entityType: 'incoterm',
-      metadata: {
-        candidates: ['DAP', 'DPU', 'DDP'],
-      },
+      metadata: {},
+      candidates: [
+        {
+          originalValue: 'delivered',
+          resolvedValue: 'DAP',
+          resolvedLabel: 'DAP — Delivered at Place',
+          confidence: 'high',
+          matchType: 'fuzzy',
+          entityType: 'incoterm',
+        },
+        {
+          originalValue: 'delivered',
+          resolvedValue: 'DPU',
+          resolvedLabel: 'DPU — Delivered at Place Unloaded',
+          confidence: 'high',
+          matchType: 'fuzzy',
+          entityType: 'incoterm',
+        },
+        {
+          originalValue: 'delivered',
+          resolvedValue: 'DDP',
+          resolvedLabel: 'DDP — Delivered Duty Paid',
+          confidence: 'high',
+          matchType: 'fuzzy',
+          entityType: 'incoterm',
+        },
+      ],
     };
 
     const result = engine.evaluate([
@@ -1377,6 +1418,7 @@ describe('SecurityGuardrailsEngine', () => {
     expect(block).toBeDefined();
     expect(block!.severity).toBe('block');
     expect(block!.field).toBe('incotermsClassification');
+    expect(block!.message).toContain('Candidates: DAP, DPU, DDP');
   });
 
   it('passes when incoterms resolved with exact confidence', () => {

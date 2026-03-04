@@ -325,11 +325,61 @@ export class EntityResolver {
         const candidates = dataset.filter(
           (e) => e.netPaymentDays === days,
         );
-        // Prefer NT-prefixed keys when the user typed "NET" or "NT"
-        const dayMatch =
-          candidates.find((e) => e.key.startsWith('NT')) ??
-          candidates[0];
-        if (dayMatch) {
+
+        if (candidates.length > 0) {
+          // Check if any candidates carry cash discount schedules.
+          // "Net 30" matches NT30, 0003 (10d 2%/30d net), and 0004 (30d 2%).
+          // Silently picking NT30 could strip a supplier's discount rights,
+          // so return ambiguous when discount-bearing candidates exist.
+          const discountCandidates = PAYMENT_TERMS.filter(
+            (t) =>
+              t.netPaymentDays === days &&
+              (t.cashDiscount1Percent !== null ||
+                t.cashDiscount2Percent !== null),
+          );
+
+          // Prefer NT-prefixed keys when the user typed "NET" or "NT"
+          const dayMatch =
+            candidates.find((e) => e.key.startsWith('NT')) ??
+            candidates[0];
+
+          if (discountCandidates.length > 0 && candidates.length > 1) {
+            // Multiple terms share this net-days value and some have
+            // discount schedules — the user's intent is ambiguous.
+            void trace({
+              method: 'CACHE',
+              path: `/reference/${fieldName}`,
+              status: 'success',
+              detail: `"${input}" → ${candidates.length} net-days matches (${days}d) including discount schedules (ambiguous)`,
+              durationMs: 0,
+            });
+            return {
+              originalValue: input,
+              resolvedValue: dayMatch.key,
+              resolvedLabel: `Multiple payment terms match "${input}" (${days}-day net) — some include cash discounts`,
+              confidence: 'ambiguous',
+              matchType: 'net_days',
+              entityType,
+              metadata: {
+                currentValue,
+                description: dayMatch.description,
+                netPaymentDays: dayMatch.netPaymentDays,
+              },
+              candidates: candidates.map((c) => ({
+                originalValue: input,
+                resolvedValue: c.key,
+                resolvedLabel: `${c.key} — ${c.description}`,
+                confidence: 'high' as const,
+                matchType: 'net_days' as const,
+                entityType,
+                metadata: {
+                  description: c.description,
+                  netPaymentDays: c.netPaymentDays,
+                },
+              })),
+            };
+          }
+
           const label = `${dayMatch.key} — ${dayMatch.description}${currentValue ? ` (current: ${currentValue})` : ''}`;
           void trace({
             method: 'CACHE',

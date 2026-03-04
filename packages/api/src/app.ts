@@ -54,7 +54,9 @@ app.route('/sap', poScheduleLinesApp);
 app.route('/sap', poAccountAssignmentsApp);
 app.route('/sap', poPricingElementsApp);
 
-// Reference data routes (static, no SAP auth needed)
+// Reference data routes — intentionally public (no auth).
+// Static lookup tables for payment terms and incoterms codes.
+// No SAP credentials or user session required.
 app.route('/reference', paymentTermsApp);
 app.route('/reference', incotermsApp);
 

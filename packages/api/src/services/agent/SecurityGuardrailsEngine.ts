@@ -10,6 +10,8 @@ import type {
   SecurityGuardrailsResult,
 } from '@sapai/shared';
 import { intentMap } from './intents/registry.js';
+import { PAYMENT_TERMS } from '../../routes/reference/payment-terms.js';
+import { INCOTERMS } from '../../routes/reference/incoterms.js';
 
 // ---------------------------------------------------------------------------
 // Rule Context — everything a rule needs to evaluate
@@ -867,17 +869,20 @@ const guardrails: SecurityGuardrail[] = [
       );
       if (!entity) return null;
 
-      const available = (entity.metadata?.availableValues as string[]) ?? [];
+      const available =
+        (entity.metadata?.availableValues as string[]) ??
+        entity.candidates?.map((c) => c.resolvedValue) ??
+        [];
+      const allCodes = PAYMENT_TERMS.map((t) => t.key).join(', ');
       return {
         ruleId: 'INVALID_PAYMENT_TERMS',
         ruleName: 'Invalid Payment Terms',
         severity: 'block',
         intentId: ctx.intent.intentId,
         field: 'paymentTerms',
-        message: `"${entity.originalValue}" could not be confidently resolved to a payment terms code.${available.length > 0 ? ` Valid codes: ${available.join(', ')}` : ''}`,
+        message: `"${entity.originalValue}" could not be confidently resolved to a payment terms code.${available.length > 0 ? ` Candidates: ${available.join(', ')}` : ''}`,
         currentValue: entity.originalValue,
-        suggestedFix:
-          'Use one of: NT00, NT08, NT15, NT30, NT45, NT60, 0001-0004',
+        suggestedFix: `Use one of: ${allCodes}`,
       };
     },
   },
@@ -903,17 +908,20 @@ const guardrails: SecurityGuardrail[] = [
       );
       if (!entity) return null;
 
-      const available = (entity.metadata?.availableValues as string[]) ?? [];
+      const available =
+        (entity.metadata?.availableValues as string[]) ??
+        entity.candidates?.map((c) => c.resolvedValue) ??
+        [];
+      const allCodes = INCOTERMS.map((t) => t.key).join(', ');
       return {
         ruleId: 'INVALID_INCOTERMS',
         ruleName: 'Invalid Incoterms',
         severity: 'block',
         intentId: ctx.intent.intentId,
         field: 'incotermsClassification',
-        message: `"${entity.originalValue}" could not be confidently resolved to an Incoterms code.${available.length > 0 ? ` Valid codes: ${available.join(', ')}` : ''}`,
+        message: `"${entity.originalValue}" could not be confidently resolved to an Incoterms code.${available.length > 0 ? ` Candidates: ${available.join(', ')}` : ''}`,
         currentValue: entity.originalValue,
-        suggestedFix:
-          'Use one of: CFR, CIF, CIP, CPT, DAP, DPU, DDP, EXW, FAS, FCA, FOB',
+        suggestedFix: `Use one of: ${allCodes}`,
       };
     },
   },
