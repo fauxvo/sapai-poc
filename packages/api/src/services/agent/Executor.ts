@@ -20,7 +20,7 @@ export interface ExecutorDeps {
 }
 
 /** Validate and normalize textType/language from LLM-supplied fields. */
-function parseNoteFields(fields: Record<string, string>): {
+function parseNoteFields(fields: Record<string, unknown>): {
   textType: 'F01' | 'F02';
   language: string;
   error?: string;
@@ -394,16 +394,14 @@ export class Executor {
             success: false,
             error: 'Missing PO number',
           };
-        const noteFields = parseNoteFields(
-          fields as Record<string, string>,
-        );
+        const noteFields = parseNoteFields(fields);
         if (noteFields.error)
           return {
             intentId: action.intentId,
             success: false,
             error: noteFields.error,
           };
-        const { plainLongText } = fields as Record<string, string>;
+        const { plainLongText } = fields;
         if (typeof plainLongText !== 'string' || !plainLongText)
           return {
             intentId: action.intentId,
@@ -432,16 +430,14 @@ export class Executor {
             success: false,
             error: 'Missing PO number',
           };
-        const noteFields = parseNoteFields(
-          fields as Record<string, string>,
-        );
+        const noteFields = parseNoteFields(fields);
         if (noteFields.error)
           return {
             intentId: action.intentId,
             success: false,
             error: noteFields.error,
           };
-        const { plainLongText } = fields as Record<string, string>;
+        const { plainLongText } = fields;
         if (typeof plainLongText !== 'string' || !plainLongText)
           return {
             intentId: action.intentId,
@@ -469,9 +465,7 @@ export class Executor {
             success: false,
             error: 'Missing PO number',
           };
-        const noteFields = parseNoteFields(
-          fields as Record<string, string>,
-        );
+        const noteFields = parseNoteFields(fields);
         if (noteFields.error)
           return {
             intentId: action.intentId,
