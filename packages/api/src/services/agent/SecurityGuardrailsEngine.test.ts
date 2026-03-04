@@ -25,6 +25,7 @@ function makePOEntity(
     totalItems: number;
     currency: string;
     supplier: string;
+    incotermsClassification: string;
   }> = {},
 ): ResolvedEntity {
   return {
@@ -45,6 +46,8 @@ function makePOEntity(
         purchasingGroup: '001',
         currency: overrides.currency ?? 'USD',
         paymentTerms: 'NET30',
+        incotermsClassification:
+          overrides.incotermsClassification ?? '',
         createdBy: 'TESTUSER',
         creationDate: '2025-01-01',
         isDeleted: overrides.isDeleted ?? false,
@@ -1658,6 +1661,30 @@ describe('SecurityGuardrailsEngine', () => {
         (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
       ),
     ).toBe(false);
+  });
+
+  it('blocks version-only update when PO header has incompatible code', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsVersion: '2020',
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001', {
+            incotermsClassification: 'DAF',
+          }),
+        ],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+    );
+    expect(block).toBeDefined();
+    expect(block!.message).toContain('DAF');
+    expect(block!.message).toContain('2010');
   });
 
   it('blocks version-exclusive code with wrong version (DPU + 2010)', () => {

@@ -982,7 +982,8 @@ const guardrails: SecurityGuardrail[] = [
       }
 
       const incotermsCode =
-        ctx.intent.extractedFields.incotermsClassification;
+        ctx.intent.extractedFields.incotermsClassification ??
+        ctx.poHeader?.incotermsClassification;
       if (incotermsCode !== undefined && incotermsCode !== null) {
         const validVersionsForCode = INCOTERMS_CODE_VERSIONS.get(
           String(incotermsCode),

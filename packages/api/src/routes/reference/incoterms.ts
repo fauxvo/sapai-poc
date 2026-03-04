@@ -66,9 +66,13 @@ const listRoute = createRoute({
 
 const app = new OpenAPIHono();
 
+export const UNIQUE_INCOTERMS = INCOTERMS.filter(
+  (t, i, arr) => arr.findIndex((u) => u.key === t.key) === i,
+);
+
 app.openapi(listRoute, (c) => {
   return c.json(
-    { success: true as const, data: [...INCOTERMS] },
+    { success: true as const, data: UNIQUE_INCOTERMS },
     HttpStatusCodes.OK,
   );
 });
