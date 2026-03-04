@@ -187,6 +187,66 @@ describe('Executor', () => {
     expect(auditLogger.log).toHaveBeenCalledTimes(2);
   });
 
+  it('executes LIST_PAYMENT_TERMS returning static data', async () => {
+    const poService = createMockPOService();
+    const auditLogger = createMockAuditLogger();
+    const executor = new Executor(poService, auditLogger);
+
+    const plan: ExecutionPlan = {
+      planId: 'plan_ref1',
+      createdAt: new Date().toISOString(),
+      requiresApproval: false,
+      summary: 'List payment terms',
+      intents: [
+        {
+          intentId: 'LIST_PAYMENT_TERMS',
+          description: 'List available payment terms',
+          apiCall: { method: 'GET', path: '/reference/payment-terms' },
+          resolvedEntities: [],
+          risks: [],
+        },
+      ],
+    };
+
+    const result = await executor.execute(plan);
+
+    expect(result.overallSuccess).toBe(true);
+    expect(result.results[0].success).toBe(true);
+    expect(Array.isArray(result.results[0].data)).toBe(true);
+    const terms = result.results[0].data as { key: string }[];
+    expect(terms.some((t) => t.key === 'NT30')).toBe(true);
+  });
+
+  it('executes LIST_INCOTERMS returning static data', async () => {
+    const poService = createMockPOService();
+    const auditLogger = createMockAuditLogger();
+    const executor = new Executor(poService, auditLogger);
+
+    const plan: ExecutionPlan = {
+      planId: 'plan_ref2',
+      createdAt: new Date().toISOString(),
+      requiresApproval: false,
+      summary: 'List incoterms',
+      intents: [
+        {
+          intentId: 'LIST_INCOTERMS',
+          description: 'List available incoterms',
+          apiCall: { method: 'GET', path: '/reference/incoterms' },
+          resolvedEntities: [],
+          risks: [],
+        },
+      ],
+    };
+
+    const result = await executor.execute(plan);
+
+    expect(result.overallSuccess).toBe(true);
+    expect(result.results[0].success).toBe(true);
+    expect(Array.isArray(result.results[0].data)).toBe(true);
+    const terms = result.results[0].data as { key: string }[];
+    expect(terms.some((t) => t.key === 'FOB')).toBe(true);
+  });
+
   it('handles delete operations', async () => {
     const poService = createMockPOService();
     const auditLogger = createMockAuditLogger();

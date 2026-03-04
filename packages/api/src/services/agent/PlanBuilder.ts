@@ -1,8 +1,9 @@
-import type {
-  ParsedIntent,
-  ExecutionPlan,
-  PlannedAction,
-  ResolvedEntity,
+import {
+  ENTITY_TYPE_TO_FIELD,
+  type ParsedIntent,
+  type ExecutionPlan,
+  type PlannedAction,
+  type ResolvedEntity,
 } from '@sapai/shared';
 import { intentMap } from './intents/registry.js';
 
@@ -159,10 +160,45 @@ export class PlanBuilder {
         return `Update ${changeStr} on ${itemLabel} of ${poNumber}`;
       }
       case 'UPDATE_PO_HEADER': {
-        const headerChanges = Object.keys(fields).filter(
-          (k) => k !== 'poNumber',
-        );
-        return `Update ${headerChanges.join(', ')} on ${poNumber}`;
+        const changeDescriptions: string[] = [];
+        const coveredFields = new Set<string>();
+
+        for (const entity of resolvedEntities) {
+          if (entity.entityType === 'purchaseOrder') continue;
+          // Skip ambiguous/low — resolvedValue wasn't written to updatedFields,
+          // so showing it in the description contradicts the actual request body.
+          if (
+            entity.confidence === 'ambiguous' ||
+            entity.confidence === 'low'
+          )
+            continue;
+          const fieldName = entity.entityType
+            ? ENTITY_TYPE_TO_FIELD[entity.entityType]
+            : null;
+          if (!fieldName) continue;
+          coveredFields.add(fieldName);
+
+          const from = entity.metadata?.currentValue
+            ? String(entity.metadata.currentValue)
+            : null;
+          const to = entity.resolvedValue;
+          if (from && to) {
+            changeDescriptions.push(`${fieldName} ${from} → ${to}`);
+          } else if (to) {
+            changeDescriptions.push(`${fieldName} to ${to}`);
+          }
+        }
+
+        for (const k of Object.keys(fields)) {
+          if (k === 'poNumber' || coveredFields.has(k)) continue;
+          changeDescriptions.push(`${k} to ${String(fields[k])}`);
+        }
+
+        const desc =
+          changeDescriptions.length > 0
+            ? changeDescriptions.join(', ')
+            : 'fields';
+        return `Update ${desc} on ${poNumber}`;
       }
       case 'CREATE_PURCHASE_ORDER':
         return `Create new purchase order`;

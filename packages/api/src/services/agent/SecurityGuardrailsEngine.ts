@@ -10,6 +10,8 @@ import type {
   SecurityGuardrailsResult,
 } from '@sapai/shared';
 import { intentMap } from './intents/registry.js';
+import { PAYMENT_TERMS } from '../../routes/reference/payment-terms.js';
+import { INCOTERMS } from '../../routes/reference/incoterms.js';
 
 // ---------------------------------------------------------------------------
 // Rule Context — everything a rule needs to evaluate
@@ -722,7 +724,15 @@ const guardrails: SecurityGuardrail[] = [
     evaluate(ctx) {
       const violations: GuardViolation[] = [];
       for (const entity of ctx.resolvedEntities) {
-        if (entity.entityType === 'purchaseOrder') continue; // PO itself is OK
+        if (entity.entityType === 'purchaseOrder') continue;
+        // Reference entities have dedicated guardrails (INVALID_PAYMENT_TERMS,
+        // INVALID_INCOTERMS) with accurate messaging. Skip them here to avoid
+        // a misleading "wrong item" warning alongside the correct block.
+        if (
+          entity.entityType === 'paymentTerm' ||
+          entity.entityType === 'incoterm'
+        )
+          continue;
         if (entity.confidence === 'exact') continue;
         if (entity.confidence === 'low' || entity.confidence === 'ambiguous') {
           const label =
@@ -844,6 +854,83 @@ const guardrails: SecurityGuardrail[] = [
         }
       }
       return violations.length > 0 ? violations : null;
+    },
+  },
+  // -----------------------------------------------------------------------
+  // 22. INVALID_PAYMENT_TERMS — block when no valid payment term code resolved
+  // -----------------------------------------------------------------------
+  {
+    id: 'INVALID_PAYMENT_TERMS',
+    name: 'Invalid Payment Terms',
+    description:
+      'Blocks when payment terms value cannot be resolved to a valid SAP code',
+    severity: 'block',
+    appliesTo: ['update', 'create'],
+    evaluate(ctx) {
+      const paymentTerms = ctx.intent.extractedFields.paymentTerms;
+      if (paymentTerms === undefined || paymentTerms === null) return null;
+
+      const entity = ctx.resolvedEntities.find(
+        (e) =>
+          e.entityType === 'paymentTerm' &&
+          (e.confidence === 'low' || e.confidence === 'ambiguous'),
+      );
+      if (!entity) return null;
+
+      const available =
+        (entity.metadata?.availableValues as string[]) ??
+        entity.candidates?.map((c) => c.resolvedValue) ??
+        [];
+      const allCodes = PAYMENT_TERMS.map((t) => t.key).join(', ');
+      return {
+        ruleId: 'INVALID_PAYMENT_TERMS',
+        ruleName: 'Invalid Payment Terms',
+        severity: 'block',
+        intentId: ctx.intent.intentId,
+        field: 'paymentTerms',
+        message: `"${entity.originalValue}" could not be confidently resolved to a payment terms code.${available.length > 0 ? ` Candidates: ${available.join(', ')}` : ''}`,
+        currentValue: entity.originalValue,
+        suggestedFix: `Use one of: ${allCodes}`,
+      };
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // 23. INVALID_INCOTERMS — block when no valid incoterms code resolved
+  // -----------------------------------------------------------------------
+  {
+    id: 'INVALID_INCOTERMS',
+    name: 'Invalid Incoterms',
+    description:
+      'Blocks when incoterms classification cannot be resolved to a valid code',
+    severity: 'block',
+    appliesTo: ['update', 'create'],
+    evaluate(ctx) {
+      const incoterms = ctx.intent.extractedFields.incotermsClassification;
+      if (incoterms === undefined || incoterms === null) return null;
+
+      const entity = ctx.resolvedEntities.find(
+        (e) =>
+          e.entityType === 'incoterm' &&
+          (e.confidence === 'low' || e.confidence === 'ambiguous'),
+      );
+      if (!entity) return null;
+
+      const available =
+        (entity.metadata?.availableValues as string[]) ??
+        entity.candidates?.map((c) => c.resolvedValue) ??
+        [];
+      const allCodes = INCOTERMS.map((t) => t.key).join(', ');
+      return {
+        ruleId: 'INVALID_INCOTERMS',
+        ruleName: 'Invalid Incoterms',
+        severity: 'block',
+        intentId: ctx.intent.intentId,
+        field: 'incotermsClassification',
+        message: `"${entity.originalValue}" could not be confidently resolved to an Incoterms code.${available.length > 0 ? ` Candidates: ${available.join(', ')}` : ''}`,
+        currentValue: entity.originalValue,
+        suggestedFix: `Use one of: ${allCodes}`,
+      };
     },
   },
 ];

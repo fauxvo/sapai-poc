@@ -157,7 +157,9 @@ export const intentRegistry: IntentDefinition[] = [
       {
         name: 'paymentTerms',
         type: 'string',
-        description: 'Payment terms key',
+        description:
+          'Payment terms key. Valid codes: 0001 (immediate), 0002 (14d 3%/30d 2%/45d net), 0003 (10d 2%/30d net), 0004 (30d 2%), NT00 (immediate), NT08 (8d net), NT15 (15d net), NT30 (30d net), NT45 (45d net), NT60 (60d net)',
+        resolutionStrategy: 'reference_lookup',
       },
       {
         name: 'purchasingGroup',
@@ -172,12 +174,24 @@ export const intentRegistry: IntentDefinition[] = [
       {
         name: 'incotermsClassification',
         type: 'string',
-        description: 'Incoterms classification',
+        description:
+          'Incoterms classification. Valid 2020 codes: CFR, CIF, CIP, CPT, DAP, DPU, DDP, EXW, FAS, FCA, FOB. Legacy 2010: DAF, DES, DEQ, DDU, DAT',
+        resolutionStrategy: 'reference_lookup',
       },
       {
         name: 'incotermsLocation1',
         type: 'string',
-        description: 'Incoterms location',
+        description: 'Incoterms location 1',
+      },
+      {
+        name: 'incotermsVersion',
+        type: 'string',
+        description: 'Incoterms version (e.g., 2020)',
+      },
+      {
+        name: 'incotermsLocation2',
+        type: 'string',
+        description: 'Incoterms location 2',
       },
     ],
     apiEndpoint: {
@@ -410,6 +424,48 @@ export const intentRegistry: IntentDefinition[] = [
     examples: [
       'Show me the forks item on PO 4500000001',
       'Get item 00010 from PO 4500000001',
+    ],
+  },
+  {
+    id: 'LIST_PAYMENT_TERMS',
+    name: 'List Payment Terms',
+    description:
+      'List available payment term codes with their conditions (cash discount days/percentages, net payment days)',
+    category: 'read',
+    confirmation: 'never',
+    requiredFields: [],
+    optionalFields: [],
+    apiEndpoint: {
+      method: 'GET',
+      path: '/reference/payment-terms',
+      pathParams: [],
+    },
+    examples: [
+      'What payment terms are available?',
+      'Show me the payment term codes',
+      'List payment terms',
+      'What does NT30 mean?',
+    ],
+  },
+  {
+    id: 'LIST_INCOTERMS',
+    name: 'List Incoterms',
+    description:
+      'List available Incoterms classifications (trade terms for international commerce)',
+    category: 'read',
+    confirmation: 'never',
+    requiredFields: [],
+    optionalFields: [],
+    apiEndpoint: {
+      method: 'GET',
+      path: '/reference/incoterms',
+      pathParams: [],
+    },
+    examples: [
+      'What Incoterms are available?',
+      'Show me the incoterms options',
+      'List incoterms',
+      'What does FOB mean?',
     ],
   },
 ];

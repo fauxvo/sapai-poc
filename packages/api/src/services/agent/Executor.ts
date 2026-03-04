@@ -7,6 +7,8 @@ import type {
 import { PurchaseOrderService } from '../purchase-order/PurchaseOrderService.js';
 import { PurchaseOrderScheduleLineService } from '../purchase-order-schedule-lines/PurchaseOrderScheduleLineService.js';
 import { AuditLogger } from './AuditLogger.js';
+import { PAYMENT_TERMS } from '../../routes/reference/payment-terms.js';
+import { INCOTERMS } from '../../routes/reference/incoterms.js';
 
 export class Executor {
   private poService: PurchaseOrderService;
@@ -318,6 +320,22 @@ export class Executor {
             error: result.error.message,
           };
         return { intentId: action.intentId, success: true, data: result.data };
+      }
+
+      case 'LIST_PAYMENT_TERMS': {
+        return {
+          intentId: action.intentId,
+          success: true,
+          data: PAYMENT_TERMS,
+        };
+      }
+
+      case 'LIST_INCOTERMS': {
+        return {
+          intentId: action.intentId,
+          success: true,
+          data: INCOTERMS,
+        };
       }
 
       default:

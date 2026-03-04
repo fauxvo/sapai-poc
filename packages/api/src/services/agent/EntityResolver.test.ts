@@ -28,6 +28,7 @@ function createMockPOService(
     plant?: string;
   }>,
   poExists = true,
+  poOverrides: Record<string, unknown> = {},
 ) {
   const poData = {
     purchaseOrder: '4500000001',
@@ -37,12 +38,14 @@ function createMockPOService(
     purchasingOrganization: '1710',
     purchasingGroup: '001',
     documentCurrency: 'USD',
-    paymentTerms: 'NT30',
+    paymentTerms: 'NT60',
+    incotermsClassification: 'FOB',
     createdByUser: 'TESTUSER',
     creationDate: null,
     purchasingDocumentDeletionCode: '',
     releaseIsNotCompleted: false,
     toPurchaseOrderItem: items,
+    ...poOverrides,
   };
 
   return {
@@ -499,6 +502,268 @@ describe('EntityResolver', () => {
       const result = await resolver.resolve(intent);
 
       expect(result.resolvedEntities).toHaveLength(0);
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // Reference Lookup Resolution (payment terms, incoterms)
+  // -----------------------------------------------------------------------
+  describe('Reference Lookup — payment terms', () => {
+    it('resolves exact key "NT30" → NT30, exact confidence', async () => {
+      const mockService = createMockPOService([]);
+      const resolver = new EntityResolver(mockService);
+      const intent = makeIntent('UPDATE_PO_HEADER', {
+        poNumber: '4500000001',
+        paymentTerms: 'NT30',
+      });
+
+      const result = await resolver.resolve(intent);
+      const entity = result.resolvedEntities.find(
+        (e) => e.entityType === 'paymentTerm',
+      );
+
+      expect(entity).toBeDefined();
+      expect(entity!.resolvedValue).toBe('NT30');
+      expect(entity!.confidence).toBe('exact');
+      expect(entity!.matchType).toBe('exact_key');
+      expect(result.intent.extractedFields.paymentTerms).toBe('NT30');
+    });
+
+    it('resolves case-insensitive "nt30" → NT30, exact', async () => {
+      const mockService = createMockPOService([]);
+      const resolver = new EntityResolver(mockService);
+      const intent = makeIntent('UPDATE_PO_HEADER', {
+        poNumber: '4500000001',
+        paymentTerms: 'nt30',
+      });
+
+      const result = await resolver.resolve(intent);
+      const entity = result.resolvedEntities.find(
+        (e) => e.entityType === 'paymentTerm',
+      );
+
+      expect(entity!.resolvedValue).toBe('NT30');
+      expect(entity!.confidence).toBe('exact');
+    });
+
+    it('resolves "Net 8" → NT08 via net-days extraction', async () => {
+      const mockService = createMockPOService([]);
+      const resolver = new EntityResolver(mockService);
+      const intent = makeIntent('UPDATE_PO_HEADER', {
+        poNumber: '4500000001',
+        paymentTerms: 'Net 8',
+      });
+
+      const result = await resolver.resolve(intent);
+      const entity = result.resolvedEntities.find(
+        (e) => e.entityType === 'paymentTerm',
+      );
+
+      expect(entity!.resolvedValue).toBe('NT08');
+      expect(entity!.confidence).toBe('high');
+      expect(entity!.matchType).toBe('net_days');
+      expect(entity!.metadata?.netPaymentDays).toBe(8);
+      expect(result.intent.extractedFields.paymentTerms).toBe('NT08');
+    });
+
+    it('resolves "NET30" → ambiguous because multiple terms share 30d net', async () => {
+      const mockService = createMockPOService([]);
+      const resolver = new EntityResolver(mockService);
+      const intent = makeIntent('UPDATE_PO_HEADER', {
+        poNumber: '4500000001',
+        paymentTerms: 'NET30',
+      });
+
+      const result = await resolver.resolve(intent);
+      const entity = result.resolvedEntities.find(
+        (e) => e.entityType === 'paymentTerm',
+      );
+
+      expect(entity!.resolvedValue).toBe('NT30');
+      expect(entity!.confidence).toBe('ambiguous');
+      expect(entity!.matchType).toBe('net_days');
+      expect(entity!.candidates).toBeDefined();
+      expect(entity!.candidates!.length).toBeGreaterThan(1);
+      // Should not write back to updatedFields when ambiguous
+      expect(result.intent.extractedFields.paymentTerms).toBe('NET30');
+    });
+
+    it('resolves "Net 0" → ambiguous because 0001 and NT00 both have 0d net', async () => {
+      const mockService = createMockPOService([]);
+      const resolver = new EntityResolver(mockService);
+      const intent = makeIntent('UPDATE_PO_HEADER', {
+        poNumber: '4500000001',
+        paymentTerms: 'Net 0',
+      });
+
+      const result = await resolver.resolve(intent);
+      const entity = result.resolvedEntities.find(
+        (e) => e.entityType === 'paymentTerm',
+      );
+
+      expect(entity!.confidence).toBe('ambiguous');
+      expect(entity!.matchType).toBe('net_days');
+      expect(entity!.candidates).toBeDefined();
+      const candidateKeys = entity!.candidates!.map(
+        (c) => c.resolvedValue,
+      );
+      expect(candidateKeys).toContain('0001');
+      expect(candidateKeys).toContain('NT00');
+      // Should not write back to updatedFields when ambiguous
+      expect(result.intent.extractedFields.paymentTerms).toBe('Net 0');
+    });
+
+    it('resolves "Within 8 days" → NT08 via description substring', async () => {
+      const mockService = createMockPOService([]);
+      const resolver = new EntityResolver(mockService);
+      const intent = makeIntent('UPDATE_PO_HEADER', {
+        poNumber: '4500000001',
+        paymentTerms: 'Within 8 days',
+      });
+
+      const result = await resolver.resolve(intent);
+      const entity = result.resolvedEntities.find(
+        (e) => e.entityType === 'paymentTerm',
+      );
+
+      expect(entity!.resolvedValue).toBe('NT08');
+      expect(entity!.confidence).toBe('high');
+    });
+
+    it('returns low confidence for "NET99" (no matching term)', async () => {
+      const mockService = createMockPOService([]);
+      const resolver = new EntityResolver(mockService);
+      const intent = makeIntent('UPDATE_PO_HEADER', {
+        poNumber: '4500000001',
+        paymentTerms: 'NET99',
+      });
+
+      const result = await resolver.resolve(intent);
+      const entity = result.resolvedEntities.find(
+        (e) => e.entityType === 'paymentTerm',
+      );
+
+      expect(entity!.confidence).toBe('low');
+      expect(entity!.metadata?.availableValues).toBeDefined();
+      expect(
+        (entity!.metadata?.availableValues as string[]).length,
+      ).toBeGreaterThan(0);
+    });
+
+    it('includes current PO payment terms in resolved label', async () => {
+      const mockService = createMockPOService([]);
+      const resolver = new EntityResolver(mockService);
+      const intent = makeIntent('UPDATE_PO_HEADER', {
+        poNumber: '4500000001',
+        paymentTerms: 'NT30',
+      });
+
+      const result = await resolver.resolve(intent);
+      const entity = result.resolvedEntities.find(
+        (e) => e.entityType === 'paymentTerm',
+      );
+
+      expect(entity!.resolvedLabel).toContain('current: NT60');
+    });
+
+    it('does not overwrite fields for low-confidence results', async () => {
+      const mockService = createMockPOService([]);
+      const resolver = new EntityResolver(mockService);
+      const intent = makeIntent('UPDATE_PO_HEADER', {
+        poNumber: '4500000001',
+        paymentTerms: 'XYZABC',
+      });
+
+      const result = await resolver.resolve(intent);
+
+      // Low-confidence value should NOT be written back
+      expect(result.intent.extractedFields.paymentTerms).toBe('XYZABC');
+    });
+  });
+
+  describe('Reference Lookup — incoterms', () => {
+    it('resolves "FOB" → FOB, exact confidence', async () => {
+      const mockService = createMockPOService([]);
+      const resolver = new EntityResolver(mockService);
+      const intent = makeIntent('UPDATE_PO_HEADER', {
+        poNumber: '4500000001',
+        incotermsClassification: 'FOB',
+      });
+
+      const result = await resolver.resolve(intent);
+      const entity = result.resolvedEntities.find(
+        (e) => e.entityType === 'incoterm',
+      );
+
+      expect(entity!.resolvedValue).toBe('FOB');
+      expect(entity!.confidence).toBe('exact');
+      expect(entity!.matchType).toBe('exact_key');
+      expect(result.intent.extractedFields.incotermsClassification).toBe(
+        'FOB',
+      );
+    });
+
+    it('resolves case-insensitive "fob" → FOB, exact', async () => {
+      const mockService = createMockPOService([]);
+      const resolver = new EntityResolver(mockService);
+      const intent = makeIntent('UPDATE_PO_HEADER', {
+        poNumber: '4500000001',
+        incotermsClassification: 'fob',
+      });
+
+      const result = await resolver.resolve(intent);
+      const entity = result.resolvedEntities.find(
+        (e) => e.entityType === 'incoterm',
+      );
+
+      expect(entity!.resolvedValue).toBe('FOB');
+      expect(entity!.confidence).toBe('exact');
+    });
+
+    it('returns low confidence for unknown incoterm "XYZ"', async () => {
+      const mockService = createMockPOService([]);
+      const resolver = new EntityResolver(mockService);
+      const intent = makeIntent('UPDATE_PO_HEADER', {
+        poNumber: '4500000001',
+        incotermsClassification: 'XYZ',
+      });
+
+      const result = await resolver.resolve(intent);
+      const entity = result.resolvedEntities.find(
+        (e) => e.entityType === 'incoterm',
+      );
+
+      expect(entity!.confidence).toBe('low');
+      expect(entity!.metadata?.availableValues).toBeDefined();
+    });
+  });
+
+  describe('Reference Lookup — trace entries', () => {
+    it('emits CACHE trace for reference lookups', async () => {
+      const mockService = createMockPOService([]);
+      const resolver = new EntityResolver(mockService);
+      const traces: Array<{
+        method: string;
+        path: string;
+        status: string;
+      }> = [];
+
+      await resolver.resolve(
+        makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          paymentTerms: 'NT30',
+        }),
+        (t) => {
+          traces.push(t);
+        },
+      );
+
+      const refTrace = traces.find((t) =>
+        t.path.startsWith('/reference/'),
+      );
+      expect(refTrace).toBeDefined();
+      expect(refTrace!.method).toBe('CACHE');
+      expect(refTrace!.status).toBe('success');
     });
   });
 });

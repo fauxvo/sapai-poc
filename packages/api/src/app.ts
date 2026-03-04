@@ -10,6 +10,8 @@ import { poScheduleLinesApp } from './routes/sap/po-schedule-lines.js';
 import { poAccountAssignmentsApp } from './routes/sap/po-account-assignments.js';
 import { poPricingElementsApp } from './routes/sap/po-pricing-elements.js';
 import { agentApp } from './routes/agent/index.js';
+import { paymentTermsApp } from './routes/reference/payment-terms.js';
+import { incotermsApp } from './routes/reference/incoterms.js';
 import { clerkAuth } from './middleware/auth.js';
 import { anthropicGuard } from './middleware/anthropic-guard.js';
 import { agentRateLimiter } from './middleware/rate-limiter.js';
@@ -52,6 +54,12 @@ app.route('/sap', poScheduleLinesApp);
 app.route('/sap', poAccountAssignmentsApp);
 app.route('/sap', poPricingElementsApp);
 
+// Reference data routes — intentionally public (no auth).
+// Static lookup tables for payment terms and incoterms codes.
+// No SAP credentials or user session required.
+app.route('/reference', paymentTermsApp);
+app.route('/reference', incotermsApp);
+
 // Agent routes
 app.route('/api/agent', agentApp);
 
@@ -85,6 +93,10 @@ app.doc31('/openapi.json', {
     {
       name: 'AI Agent',
       tags: ['Agent'],
+    },
+    {
+      name: 'Reference Data',
+      tags: ['Reference Data'],
     },
     {
       name: 'Infrastructure',

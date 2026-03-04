@@ -1299,6 +1299,105 @@ function ItemResolutionCard({ item }: { item: ProgressItem }) {
   );
 }
 
+// --- Reference Resolution Card (Payment Terms, Incoterms) ---
+
+function ReferenceResolutionCard({ item }: { item: ProgressItem }) {
+  const meta = (item.metadata ?? {}) as Record<string, unknown>;
+  const entityLabel =
+    item.entityType === 'paymentTerm'
+      ? 'Payment Terms'
+      : item.entityType === 'incoterm'
+        ? 'Incoterms'
+        : String(item.entityType);
+
+  const description = meta.description ? String(meta.description) : null;
+  const currentValue = meta.currentValue ? String(meta.currentValue) : null;
+  const netDays =
+    meta.netPaymentDays !== undefined ? String(meta.netPaymentDays) : null;
+
+  const isLow = item.confidence === 'low';
+  const borderColor = isLow
+    ? 'border-amber-200 bg-amber-50/30'
+    : 'border-slate-200 bg-slate-50/30';
+
+  return (
+    <div
+      className={`mt-1.5 overflow-hidden rounded-lg border ${borderColor} text-xs`}
+    >
+      {/* Header */}
+      <div className="flex items-center gap-2 px-3 py-1.5">
+        <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+          Reference Lookup
+        </span>
+        <span className="text-[10px] text-slate-400">&middot;</span>
+        <span className="text-[10px] text-slate-500">{entityLabel}</span>
+        {item.matchType && (
+          <MatchBadge matchType={item.matchType} confidence={item.confidence} />
+        )}
+      </div>
+
+      {/* Hero row: originalValue → resolvedValue — description */}
+      <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5">
+        {item.originalValue && (
+          <>
+            <span className="font-mono text-[11px] text-slate-500">
+              &ldquo;{item.originalValue}&rdquo;
+            </span>
+            <span className="text-slate-300">&rarr;</span>
+          </>
+        )}
+        <span className="font-mono text-[11px] font-semibold text-slate-800">
+          {item.resolvedValue}
+        </span>
+        {description && (
+          <>
+            <span className="text-slate-300">&mdash;</span>
+            <span className="text-[11px] text-slate-500">{description}</span>
+          </>
+        )}
+        {netDays && !description && (
+          <>
+            <span className="text-slate-300">&mdash;</span>
+            <span className="text-[11px] text-slate-500">
+              Net {netDays} days
+            </span>
+          </>
+        )}
+      </div>
+
+      {/* Current value row (from→to context) */}
+      {currentValue && currentValue !== item.resolvedValue && (
+        <div className="border-t border-slate-100 px-3 py-1">
+          <span className="text-[10px] text-slate-400">Current: </span>
+          <span className="font-mono text-[10px] font-medium text-slate-600">
+            {currentValue}
+          </span>
+        </div>
+      )}
+
+      {/* Low-confidence: show available values */}
+      {isLow && item.candidates && item.candidates.length > 0 && (
+        <div className="space-y-1 border-t border-amber-200/40 px-3 py-2">
+          <span className="text-[10px] font-medium uppercase text-amber-600">
+            Available values
+          </span>
+          {item.candidates.map((c) => (
+            <div
+              key={c.resolvedValue}
+              className="flex items-center gap-2 rounded border border-amber-200/60 bg-amber-50/40 px-2 py-1 text-xs"
+            >
+              <span className="font-mono font-medium text-amber-800">
+                {c.resolvedValue}
+              </span>
+              <span className="text-amber-600">{c.resolvedLabel}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DataCell({ label, value }: { label: string; value: string }) {
   if (!value) return null;
   return (
@@ -1320,16 +1419,22 @@ function MatchBadge({
 }) {
   const styles: Record<string, string> = {
     exact_text: 'bg-emerald-100 text-emerald-700 ring-emerald-200',
+    exact_key: 'bg-emerald-100 text-emerald-700 ring-emerald-200',
     substring: 'bg-blue-100 text-blue-700 ring-blue-200',
+    description_substring: 'bg-blue-100 text-blue-700 ring-blue-200',
     numeric_pad: 'bg-violet-100 text-violet-700 ring-violet-200',
+    net_days: 'bg-indigo-100 text-indigo-700 ring-indigo-200',
     fuzzy: 'bg-amber-100 text-amber-700 ring-amber-200',
     po_lookup: 'bg-indigo-100 text-indigo-700 ring-indigo-200',
     none: 'bg-gray-100 text-gray-500 ring-gray-200',
   };
   const labels: Record<string, string> = {
     exact_text: 'exact match',
+    exact_key: 'exact code',
     substring: 'substring',
+    description_substring: 'description',
     numeric_pad: 'numeric',
+    net_days: 'net days',
     fuzzy: 'fuzzy match',
     po_lookup: 'SAP lookup',
     none: 'no match',
@@ -1878,6 +1983,11 @@ export function PipelineProgress({
               p.entityType === 'purchaseOrder' ||
               p.entityType === 'purchaseOrderItem',
           );
+          const referenceItems = items.filter(
+            (p) =>
+              p.entityType === 'paymentTerm' ||
+              p.entityType === 'incoterm',
+          );
           const decomposedItems = items.filter(
             (p) =>
               p.entityType === 'decomposedSpec' ||
@@ -1901,6 +2011,8 @@ export function PipelineProgress({
                 'apiTrace',
                 'purchaseOrder',
                 'purchaseOrderItem',
+                'paymentTerm',
+                'incoterm',
                 'decomposedSpec',
                 'quantityAnalysis',
                 'decomposerWarning',
@@ -2050,6 +2162,15 @@ export function PipelineProgress({
                       <ItemResolutionCard key={p.item} item={p} />
                     ),
                   )}
+                </div>
+              )}
+
+              {/* Reference resolution cards (payment terms, incoterms) */}
+              {referenceItems.length > 0 && (
+                <div className="ml-7">
+                  {referenceItems.map((p) => (
+                    <ReferenceResolutionCard key={p.item} item={p} />
+                  ))}
                 </div>
               )}
 

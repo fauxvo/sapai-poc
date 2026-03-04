@@ -1,8 +1,9 @@
-import type {
-  ParsedIntent,
-  ResolvedEntity,
-  POHeaderSummary,
-  POItemSummary,
+import {
+  ENTITY_TYPE_TO_FIELD,
+  type ParsedIntent,
+  type ResolvedEntity,
+  type POHeaderSummary,
+  type POItemSummary,
 } from '@sapai/shared';
 import { corroborate } from './Corroborator.js';
 import { intentMap } from './intents/registry.js';
@@ -10,6 +11,8 @@ import { PurchaseOrderService } from '../purchase-order/PurchaseOrderService.js'
 import type { PurchaseOrder } from '../../generated/purchase-order-service/PurchaseOrder.js';
 import type { PurchaseOrderItem } from '../../generated/purchase-order-service/PurchaseOrderItem.js';
 import { sanitize } from '../../schemas/error.js';
+import { PAYMENT_TERMS } from '../../routes/reference/payment-terms.js';
+import { INCOTERMS } from '../../routes/reference/incoterms.js';
 
 // --- API Call Trace ---
 
@@ -49,6 +52,25 @@ function fuzzyScore(query: string, target: string): number {
 }
 
 const FUZZY_THRESHOLD = 0.6;
+const REFERENCE_FUZZY_THRESHOLD = 0.75;
+
+// --- Reference data datasets for reference_lookup resolution ---
+
+interface ReferenceEntry {
+  readonly key: string;
+  readonly description: string;
+  readonly netPaymentDays?: number;
+}
+
+const REFERENCE_DATASETS: Record<string, readonly ReferenceEntry[]> = {
+  paymentTerms: PAYMENT_TERMS,
+  incotermsClassification: INCOTERMS,
+};
+
+// Invert ENTITY_TYPE_TO_FIELD for field→entityType lookup
+const FIELD_TO_ENTITY_TYPE: Record<string, string> = Object.fromEntries(
+  Object.entries(ENTITY_TYPE_TO_FIELD).map(([k, v]) => [v, k]),
+);
 
 // Helper to access `material` field on PurchaseOrderItem (declared but not in TS interface index)
 function getMaterial(item: PurchaseOrderItem): string {
@@ -103,6 +125,7 @@ function summarizePOHeader(
     purchasingGroup: po.purchasingGroup ?? '',
     currency: po.documentCurrency ?? '',
     paymentTerms: po.paymentTerms ?? '',
+    incotermsClassification: po.incotermsClassification ?? '',
     createdBy: po.createdByUser ?? '',
     creationDate: po.creationDate
       ? new Date(po.creationDate as unknown as string)
@@ -171,6 +194,36 @@ export class EntityResolver {
       }
     }
 
+    // --- Step 1.5: Resolve reference_lookup fields (payment terms, incoterms) ---
+    for (const field of [
+      ...definition.requiredFields,
+      ...definition.optionalFields,
+    ]) {
+      if (field.resolutionStrategy !== 'reference_lookup') continue;
+      const value = intent.extractedFields[field.name];
+      if (value === undefined || value === null) continue;
+
+      const dataset = REFERENCE_DATASETS[field.name];
+      if (!dataset) continue;
+
+      const resolved = await this.resolveFromReference(
+        String(value),
+        dataset,
+        field.name,
+        FIELD_TO_ENTITY_TYPE[field.name] ?? field.name,
+        poSummary,
+        trace,
+      );
+      resolvedEntities.push(resolved);
+
+      if (
+        resolved.confidence === 'exact' ||
+        resolved.confidence === 'high'
+      ) {
+        updatedFields[field.name] = resolved.resolvedValue;
+      }
+    }
+
     // --- Step 2: Resolve fuzzy_lookup fields (item identifiers) ---
     for (const field of [
       ...definition.requiredFields,
@@ -208,6 +261,280 @@ export class EntityResolver {
       intent: { ...intent, extractedFields: updatedFields },
       resolvedEntities,
       traces,
+    };
+  }
+
+  // --- Reference Data Resolution ---
+
+  private async resolveFromReference(
+    value: string,
+    dataset: readonly ReferenceEntry[],
+    fieldName: string,
+    entityType: string,
+    poSummary: POHeaderSummary | null,
+    trace: (t: ApiCallTrace) => void | Promise<void>,
+  ): Promise<ResolvedEntity> {
+    const input = value.trim();
+    const inputLower = input.toLowerCase();
+
+    // Current value from PO for context in labels
+    const currentValue =
+      fieldName === 'paymentTerms'
+        ? poSummary?.paymentTerms
+        : fieldName === 'incotermsClassification'
+          ? poSummary?.incotermsClassification
+          : undefined;
+
+    // --- Tier 1: Exact key match (case-insensitive) ---
+    const exactMatch = dataset.find(
+      (e) => e.key.toLowerCase() === inputLower,
+    );
+    if (exactMatch) {
+      const label = `${exactMatch.key} — ${exactMatch.description}${currentValue ? ` (current: ${currentValue})` : ''}`;
+      await trace({
+        method: 'CACHE',
+        path: `/reference/${fieldName}`,
+        status: 'success',
+        detail: `"${input}" → exact key match: ${exactMatch.key}`,
+        durationMs: 0,
+      });
+      return {
+        originalValue: input,
+        resolvedValue: exactMatch.key,
+        resolvedLabel: label,
+        confidence: 'exact',
+        matchType: 'exact_key',
+        entityType,
+        metadata: {
+          currentValue,
+          description: exactMatch.description,
+          ...(exactMatch.netPaymentDays !== undefined
+            ? { netPaymentDays: exactMatch.netPaymentDays }
+            : {}),
+        },
+      };
+    }
+
+    // --- Tier 2: Net-days extraction (payment terms only) ---
+    if (fieldName === 'paymentTerms') {
+      const netDaysMatch = inputLower.match(
+        /^(net|nt)\s*-?\s*(\d+)$/,
+      );
+      if (netDaysMatch) {
+        const days = parseInt(netDaysMatch[2], 10);
+        const candidates = dataset.filter(
+          (e) => e.netPaymentDays === days,
+        );
+
+        if (candidates.length > 1) {
+          // Multiple terms share this net-days value. Examples:
+          //  - 0d: 0001 and NT00 (both "payable immediately", no discounts)
+          //  - 30d: NT30, 0003 (10d 2%/30d net), 0004 (30d 2% discount)
+          // Silently picking one could apply the wrong payment schedule
+          // (e.g., strip supplier discount rights), so return ambiguous.
+          const dayMatch =
+            candidates.find((e) => e.key.startsWith('NT')) ??
+            candidates[0];
+          await trace({
+            method: 'CACHE',
+            path: `/reference/${fieldName}`,
+            status: 'success',
+            detail: `"${input}" → ${candidates.length} net-days matches (${days}d) (ambiguous)`,
+            durationMs: 0,
+          });
+          return {
+            originalValue: input,
+            resolvedValue: dayMatch.key,
+            resolvedLabel: `Multiple payment terms match "${input}" (${days}-day net)`,
+            confidence: 'ambiguous',
+            matchType: 'net_days',
+            entityType,
+            metadata: {
+              currentValue,
+              description: dayMatch.description,
+              netPaymentDays: dayMatch.netPaymentDays,
+            },
+            candidates: candidates.map((c) => ({
+              originalValue: input,
+              resolvedValue: c.key,
+              resolvedLabel: `${c.key} — ${c.description}`,
+              confidence: 'high' as const,
+              matchType: 'net_days' as const,
+              entityType,
+              metadata: {
+                description: c.description,
+                netPaymentDays: c.netPaymentDays,
+              },
+            })),
+          };
+        }
+
+        if (candidates.length === 1) {
+          const dayMatch = candidates[0];
+          const label = `${dayMatch.key} — ${dayMatch.description}${currentValue ? ` (current: ${currentValue})` : ''}`;
+          await trace({
+            method: 'CACHE',
+            path: `/reference/${fieldName}`,
+            status: 'success',
+            detail: `"${input}" → net-days match (${days}d): ${dayMatch.key}`,
+            durationMs: 0,
+          });
+          return {
+            originalValue: input,
+            resolvedValue: dayMatch.key,
+            resolvedLabel: label,
+            confidence: 'high',
+            matchType: 'net_days',
+            entityType,
+            metadata: {
+              currentValue,
+              description: dayMatch.description,
+              netPaymentDays: dayMatch.netPaymentDays,
+            },
+          };
+        }
+      }
+    }
+
+    // --- Tier 3: Description substring match ---
+    const substringMatches = dataset.filter(
+      (e) => e.description.toLowerCase().includes(inputLower),
+    );
+    if (substringMatches.length === 1) {
+      const match = substringMatches[0];
+      const label = `${match.key} — ${match.description}${currentValue ? ` (current: ${currentValue})` : ''}`;
+      await trace({
+        method: 'CACHE',
+        path: `/reference/${fieldName}`,
+        status: 'success',
+        detail: `"${input}" → description substring match: ${match.key}`,
+        durationMs: 0,
+      });
+      return {
+        originalValue: input,
+        resolvedValue: match.key,
+        resolvedLabel: label,
+        confidence: 'high',
+        matchType: 'description_substring',
+        entityType,
+        metadata: {
+          currentValue,
+          description: match.description,
+          ...(match.netPaymentDays !== undefined
+            ? { netPaymentDays: match.netPaymentDays }
+            : {}),
+        },
+      };
+    }
+
+    if (substringMatches.length > 1) {
+      await trace({
+        method: 'CACHE',
+        path: `/reference/${fieldName}`,
+        status: 'success',
+        detail: `"${input}" → ${substringMatches.length} description substring matches (ambiguous)`,
+        durationMs: 0,
+      });
+      return {
+        originalValue: input,
+        resolvedValue: substringMatches[0].key,
+        resolvedLabel: `Multiple ${entityType} entries match "${input}"`,
+        confidence: 'ambiguous',
+        matchType: 'description_substring',
+        entityType,
+        metadata: { currentValue },
+        candidates: substringMatches.map((m) => ({
+          originalValue: input,
+          resolvedValue: m.key,
+          resolvedLabel: `${m.key} — ${m.description}`,
+          confidence: 'high' as const,
+          matchType: 'description_substring' as const,
+          entityType,
+          metadata: {
+            description: m.description,
+            ...(m.netPaymentDays !== undefined
+              ? { netPaymentDays: m.netPaymentDays }
+              : {}),
+          },
+        })),
+      };
+    }
+
+    // --- Tier 4: Fuzzy Levenshtein matching on key or description ---
+    // Use a higher threshold for reference data — short codes (3-4 chars)
+    // have inherently coarse Levenshtein resolution.
+    const scored = dataset
+      .map((e) => {
+        const keyScore = fuzzyScore(inputLower, e.key.toLowerCase());
+        const descScore = fuzzyScore(
+          inputLower,
+          e.description.toLowerCase(),
+        );
+        return { entry: e, score: Math.max(keyScore, descScore) };
+      })
+      .filter((s) => s.score >= REFERENCE_FUZZY_THRESHOLD)
+      .sort((a, b) => b.score - a.score);
+
+    if (scored.length >= 1) {
+      const best = scored[0];
+      const label = `${best.entry.key} — ${best.entry.description}${currentValue ? ` (current: ${currentValue})` : ''} (${Math.round(best.score * 100)}% match)`;
+      await trace({
+        method: 'CACHE',
+        path: `/reference/${fieldName}`,
+        status: 'success',
+        detail: `"${input}" → fuzzy match (${Math.round(best.score * 100)}%): ${best.entry.key}`,
+        durationMs: 0,
+      });
+      return {
+        originalValue: input,
+        resolvedValue: best.entry.key,
+        resolvedLabel: label,
+        confidence: 'ambiguous',
+        matchType: 'fuzzy',
+        entityType,
+        metadata: {
+          currentValue,
+          description: best.entry.description,
+          fuzzyScore: best.score,
+          ...(best.entry.netPaymentDays !== undefined
+            ? { netPaymentDays: best.entry.netPaymentDays }
+            : {}),
+        },
+        candidates: scored.slice(0, 5).map((s) => ({
+          originalValue: input,
+          resolvedValue: s.entry.key,
+          resolvedLabel: `${s.entry.key} — ${s.entry.description}`,
+          confidence: 'high' as const,
+          matchType: 'fuzzy' as const,
+          entityType,
+          metadata: {
+            description: s.entry.description,
+            fuzzyScore: s.score,
+          },
+        })),
+      };
+    }
+
+    // --- No match ---
+    const availableValues = dataset.map((e) => e.key);
+    await trace({
+      method: 'CACHE',
+      path: `/reference/${fieldName}`,
+      status: 'miss',
+      detail: `"${input}" → no match in ${dataset.length} entries`,
+      durationMs: 0,
+    });
+    return {
+      originalValue: input,
+      resolvedValue: input,
+      resolvedLabel: `Unknown ${entityType}: "${input}"`,
+      confidence: 'low',
+      matchType: 'none',
+      entityType,
+      metadata: {
+        currentValue,
+        availableValues,
+      },
     };
   }
 

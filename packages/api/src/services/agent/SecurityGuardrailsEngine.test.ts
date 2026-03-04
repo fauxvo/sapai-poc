@@ -1156,6 +1156,361 @@ describe('SecurityGuardrailsEngine', () => {
   });
 
   // -----------------------------------------------------------------------
+  // INVALID_PAYMENT_TERMS
+  // -----------------------------------------------------------------------
+  it('blocks when payment terms resolved with low confidence', () => {
+    const lowConfPaymentTerm: ResolvedEntity = {
+      originalValue: 'NET99',
+      resolvedValue: 'NET99',
+      resolvedLabel: 'Unknown paymentTerm: "NET99"',
+      confidence: 'low',
+      matchType: 'none',
+      entityType: 'paymentTerm',
+      metadata: {
+        availableValues: [
+          '0001',
+          '0002',
+          '0003',
+          '0004',
+          'NT00',
+          'NT08',
+          'NT15',
+          'NT30',
+          'NT45',
+          'NT60',
+        ],
+      },
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          paymentTerms: 'NET99',
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), lowConfPaymentTerm],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_PAYMENT_TERMS',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.field).toBe('paymentTerms');
+    expect(block!.message).toContain('NET99');
+    expect(block!.suggestedFix).toContain('NT30');
+  });
+
+  it('blocks when payment terms resolved with ambiguous confidence', () => {
+    const ambiguousPaymentTerm: ResolvedEntity = {
+      originalValue: 'net 30 days',
+      resolvedValue: 'NT30',
+      resolvedLabel: 'NT30 — Within 30 days Due net',
+      confidence: 'ambiguous',
+      matchType: 'net_days',
+      entityType: 'paymentTerm',
+      metadata: {},
+      candidates: [
+        {
+          originalValue: 'net 30 days',
+          resolvedValue: 'NT30',
+          resolvedLabel: 'NT30 — Within 30 days Due net',
+          confidence: 'high',
+          matchType: 'net_days',
+          entityType: 'paymentTerm',
+        },
+        {
+          originalValue: 'net 30 days',
+          resolvedValue: '0003',
+          resolvedLabel: '0003 — 10 days 2%, 30 days net',
+          confidence: 'high',
+          matchType: 'net_days',
+          entityType: 'paymentTerm',
+        },
+      ],
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          paymentTerms: 'net 30 days',
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001'),
+          ambiguousPaymentTerm,
+        ],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_PAYMENT_TERMS',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.field).toBe('paymentTerms');
+    expect(block!.message).toContain('Candidates: NT30, 0003');
+    // LOW_CONFIDENCE_ENTITY should NOT fire for reference entities
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'LOW_CONFIDENCE_ENTITY',
+      ),
+    ).toBe(false);
+  });
+
+  it('does not fire LOW_CONFIDENCE_ENTITY for low-confidence reference entities', () => {
+    const lowConfPaymentTerm: ResolvedEntity = {
+      originalValue: 'XYZZY',
+      resolvedValue: 'XYZZY',
+      resolvedLabel: 'Unknown paymentTerm: "XYZZY"',
+      confidence: 'low',
+      matchType: 'none',
+      entityType: 'paymentTerm',
+      metadata: { availableValues: ['NT30'] },
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          paymentTerms: 'XYZZY',
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001'),
+          lowConfPaymentTerm,
+        ],
+      },
+    ]);
+
+    // INVALID_PAYMENT_TERMS should fire
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_PAYMENT_TERMS',
+      ),
+    ).toBe(true);
+    // LOW_CONFIDENCE_ENTITY should NOT fire for reference entity types
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'LOW_CONFIDENCE_ENTITY',
+      ),
+    ).toBe(false);
+  });
+
+  it('passes when payment terms resolved with exact confidence', () => {
+    const validPaymentTerm: ResolvedEntity = {
+      originalValue: 'NT30',
+      resolvedValue: 'NT30',
+      resolvedLabel: 'NT30 — Within 30 days Due net',
+      confidence: 'exact',
+      matchType: 'exact_key',
+      entityType: 'paymentTerm',
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          paymentTerms: 'NT30',
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), validPaymentTerm],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_PAYMENT_TERMS',
+      ),
+    ).toBe(false);
+  });
+
+  it('passes when payment terms resolved with high confidence', () => {
+    const highConfPaymentTerm: ResolvedEntity = {
+      originalValue: 'Net 8',
+      resolvedValue: 'NT08',
+      resolvedLabel: 'NT08 — Within 8 days Due net',
+      confidence: 'high',
+      matchType: 'net_days',
+      entityType: 'paymentTerm',
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          paymentTerms: 'NT08',
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001'),
+          highConfPaymentTerm,
+        ],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_PAYMENT_TERMS',
+      ),
+    ).toBe(false);
+  });
+
+  // -----------------------------------------------------------------------
+  // INVALID_INCOTERMS
+  // -----------------------------------------------------------------------
+  it('blocks when incoterms resolved with low confidence', () => {
+    const lowConfIncoterm: ResolvedEntity = {
+      originalValue: 'XYZ',
+      resolvedValue: 'XYZ',
+      resolvedLabel: 'Unknown incoterm: "XYZ"',
+      confidence: 'low',
+      matchType: 'none',
+      entityType: 'incoterm',
+      metadata: {
+        availableValues: [
+          'CFR',
+          'CIF',
+          'CIP',
+          'CPT',
+          'DAP',
+          'DPU',
+          'DDP',
+          'EXW',
+          'FAS',
+          'FCA',
+          'FOB',
+        ],
+      },
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'XYZ',
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), lowConfIncoterm],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.field).toBe('incotermsClassification');
+    expect(block!.message).toContain('XYZ');
+    expect(block!.suggestedFix).toContain('FOB');
+  });
+
+  it('blocks when incoterms resolved with ambiguous confidence', () => {
+    const ambiguousIncoterm: ResolvedEntity = {
+      originalValue: 'delivered',
+      resolvedValue: 'DAP',
+      resolvedLabel: 'DAP — Delivered at Place',
+      confidence: 'ambiguous',
+      matchType: 'fuzzy',
+      entityType: 'incoterm',
+      metadata: {},
+      candidates: [
+        {
+          originalValue: 'delivered',
+          resolvedValue: 'DAP',
+          resolvedLabel: 'DAP — Delivered at Place',
+          confidence: 'high',
+          matchType: 'fuzzy',
+          entityType: 'incoterm',
+        },
+        {
+          originalValue: 'delivered',
+          resolvedValue: 'DPU',
+          resolvedLabel: 'DPU — Delivered at Place Unloaded',
+          confidence: 'high',
+          matchType: 'fuzzy',
+          entityType: 'incoterm',
+        },
+        {
+          originalValue: 'delivered',
+          resolvedValue: 'DDP',
+          resolvedLabel: 'DDP — Delivered Duty Paid',
+          confidence: 'high',
+          matchType: 'fuzzy',
+          entityType: 'incoterm',
+        },
+      ],
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'delivered',
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001'),
+          ambiguousIncoterm,
+        ],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.field).toBe('incotermsClassification');
+    expect(block!.message).toContain('Candidates: DAP, DPU, DDP');
+  });
+
+  it('passes when incoterms resolved with exact confidence', () => {
+    const validIncoterm: ResolvedEntity = {
+      originalValue: 'FOB',
+      resolvedValue: 'FOB',
+      resolvedLabel: 'FOB — Free on Board',
+      confidence: 'exact',
+      matchType: 'exact_key',
+      entityType: 'incoterm',
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'FOB',
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), validIncoterm],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_INCOTERMS',
+      ),
+    ).toBe(false);
+  });
+
+  it('does not trigger INVALID_PAYMENT_TERMS when field is absent', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          supplier: '17300099',
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_PAYMENT_TERMS',
+      ),
+    ).toBe(false);
+  });
+
+  // -----------------------------------------------------------------------
   // Multiple violations in one evaluation
   // -----------------------------------------------------------------------
   it('collects multiple violations from one intent', () => {

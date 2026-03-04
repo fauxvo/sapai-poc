@@ -42,6 +42,8 @@ export const UpdatePOHeaderInputSchema = z.object({
   documentCurrency: z.string().optional(),
   incotermsClassification: z.string().optional(),
   incotermsLocation1: z.string().optional(),
+  incotermsVersion: z.string().max(4).optional(),
+  incotermsLocation2: z.string().max(70).optional(),
 });
 
 export const UpdatePOItemInputSchema = z.object({
