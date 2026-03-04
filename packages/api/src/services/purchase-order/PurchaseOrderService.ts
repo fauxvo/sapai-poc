@@ -405,7 +405,7 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
         changeset(
           purchaseOrderItemApi
             .requestBuilder()
-            .delete(purchaseOrderId, itemNumber),
+            .delete(purchaseOrderId, padItemNumber(itemNumber)),
         ),
       );
 

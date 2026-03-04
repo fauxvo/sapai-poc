@@ -629,6 +629,15 @@ describe('PurchaseOrderService', () => {
       expect(result.error).toBeDefined();
       expect(result.error.message).toContain('Network error');
     });
+
+    it('zero-pads item numbers before sending to SAP', async () => {
+      mockBatchExecute.mockResolvedValue([makeSuccessResponse()]);
+
+      await service.deleteItemsBatch('4500000001', { items: ['10'] });
+
+      // The changeset should receive the padded item number
+      expect(mockDelete).toHaveBeenCalledWith('4500000001', '00010');
+    });
   });
 
   describe('updateItemsBatch', () => {
