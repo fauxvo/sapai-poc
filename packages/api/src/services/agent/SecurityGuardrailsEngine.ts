@@ -82,6 +82,16 @@ const VALID_INCOTERMS_VERSIONS: string[] = [
   ...new Set(INCOTERMS.map((t) => t.version)),
 ];
 
+const INCOTERMS_CODE_VERSIONS: Map<string, Set<string>> = new Map();
+for (const t of INCOTERMS) {
+  const versions = INCOTERMS_CODE_VERSIONS.get(t.key);
+  if (versions) {
+    versions.add(t.version);
+  } else {
+    INCOTERMS_CODE_VERSIONS.set(t.key, new Set([t.version]));
+  }
+}
+
 const SAP_INCOTERMS_LOCATION_MAX_LENGTH = 70;
 
 // ---------------------------------------------------------------------------
@@ -974,19 +984,23 @@ const guardrails: SecurityGuardrail[] = [
       const incotermsCode =
         ctx.intent.extractedFields.incotermsClassification;
       if (incotermsCode !== undefined && incotermsCode !== null) {
-        const entry = INCOTERMS.find(
-          (t) => t.key === String(incotermsCode),
+        const validVersionsForCode = INCOTERMS_CODE_VERSIONS.get(
+          String(incotermsCode),
         );
-        if (entry && entry.version !== String(version)) {
+        if (
+          validVersionsForCode &&
+          !validVersionsForCode.has(String(version))
+        ) {
+          const versionsList = [...validVersionsForCode].join(', ');
           return {
             ruleId: 'INVALID_INCOTERMS_VERSION',
             ruleName: 'Invalid Incoterms Version',
             severity: 'block',
             intentId: ctx.intent.intentId,
             field: 'incotermsVersion',
-            message: `Incoterms code "${incotermsCode}" belongs to version ${entry.version}, but version "${version}" was specified.`,
+            message: `Incoterms code "${incotermsCode}" is valid in version ${versionsList}, but version "${version}" was specified.`,
             currentValue: String(version),
-            suggestedFix: `Use version "${entry.version}" with code "${incotermsCode}", or choose a code valid for version ${version}.`,
+            suggestedFix: `Use version ${versionsList} with code "${incotermsCode}", or choose a code valid for version ${version}.`,
           };
         }
       }

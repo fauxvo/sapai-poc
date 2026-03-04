@@ -1632,6 +1632,64 @@ describe('SecurityGuardrailsEngine', () => {
     ).toBe(false);
   });
 
+  it('passes for multi-version code with either valid version (FOB + 2010)', () => {
+    const validIncoterm: ResolvedEntity = {
+      originalValue: 'FOB',
+      resolvedValue: 'FOB',
+      resolvedLabel: 'FOB — Free on Board',
+      confidence: 'exact',
+      matchType: 'exact_key',
+      entityType: 'incoterm',
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'FOB',
+          incotermsVersion: '2010',
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), validIncoterm],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+      ),
+    ).toBe(false);
+  });
+
+  it('blocks version-exclusive code with wrong version (DPU + 2010)', () => {
+    const validIncoterm: ResolvedEntity = {
+      originalValue: 'DPU',
+      resolvedValue: 'DPU',
+      resolvedLabel: 'DPU — Delivered at Place Unloaded',
+      confidence: 'exact',
+      matchType: 'exact_key',
+      entityType: 'incoterm',
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'DPU',
+          incotermsVersion: '2010',
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), validIncoterm],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+    );
+    expect(block).toBeDefined();
+    expect(block!.message).toContain('DPU');
+    expect(block!.message).toContain('2020');
+  });
+
   // -----------------------------------------------------------------------
   // INVALID_INCOTERMS_LOCATION1
   // -----------------------------------------------------------------------
