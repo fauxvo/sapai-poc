@@ -290,7 +290,8 @@ describe('PurchaseOrderNoteService', () => {
       });
 
       const input: CreatePONoteInput = {
-        textObjectType: 'XXXX',
+        // Intentionally invalid to test SAP rejection
+        textObjectType: 'XXXX' as 'F01',
         language: 'EN',
         plainLongText: 'Bad note',
       };
@@ -531,7 +532,8 @@ describe('PurchaseOrderNoteService', () => {
       });
 
       const input: CreatePOItemNoteInput = {
-        textObjectType: 'XXXX',
+        // Intentionally invalid to test SAP rejection
+        textObjectType: 'XXXX' as 'F01',
         language: 'EN',
         plainLongText: 'Bad item note',
       };

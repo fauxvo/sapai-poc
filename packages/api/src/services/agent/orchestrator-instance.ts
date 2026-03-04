@@ -27,7 +27,7 @@ export function getOrchestrator(): AgentOrchestrator {
       securityGuardrailsEngine: new SecurityGuardrailsEngine(),
       planBuilder: new PlanBuilder(),
       planStore: new PlanStore(),
-      executor: new Executor(undefined, auditLogger),
+      executor: new Executor({ auditLogger }),
       auditLogger,
       logger: createLogger('orchestrator'),
       pipelineRunStore,

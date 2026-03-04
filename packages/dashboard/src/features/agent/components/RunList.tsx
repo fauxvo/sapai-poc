@@ -31,13 +31,23 @@ export function RunList() {
     // Detect email format: require Subject: within the first 10 lines
     // (the header block) to avoid false positives on body text like
     // "Subject: still unclear after the last meeting".
+    // Handles both multi-line headers and single-line formats like
+    // "Subject: ... From: ... "
     const firstLines = pasted.split('\n', 10);
     const headerPattern =
       /^(Email\s*\d+:.*|Subject:\s*.*|From:\s*.*|To:\s*.*|Date:\s*.*|CC:\s*.*|Sent:\s*.*)$/i;
-    const hasHeaderBlock = firstLines.some((l) => /^Subject:\s/i.test(l.trim()))
-      && firstLines.filter((l) => headerPattern.test(l.trim())).length >= 2;
+    const inlineHeaderPattern =
+      /\b(Subject|From|To|Date|CC|Sent):\s/gi;
+    const firstChunk = firstLines.join('\n');
+    const inlineMatches = firstChunk.match(inlineHeaderPattern) ?? [];
+    const hasSubject = firstLines.some((l) => /^Subject:\s/i.test(l.trim()))
+      || /\bSubject:\s/i.test(firstChunk);
+    const hasHeaderBlock = hasSubject
+      && (firstLines.filter((l) => headerPattern.test(l.trim())).length >= 2
+        || inlineMatches.length >= 2);
+    // Extract subject, stopping before an inline "From:" if present
     const subjectMatch = hasHeaderBlock
-      ? pasted.match(/^Subject:\s*(.+)$/m)
+      ? pasted.match(/^Subject:\s*(.+?)(?:\s+From:\s.*)?$/m)
       : null;
 
     if (subjectMatch) {

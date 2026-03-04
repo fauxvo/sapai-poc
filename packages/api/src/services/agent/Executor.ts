@@ -6,24 +6,33 @@ import type {
 } from '@sapai/shared';
 import { PurchaseOrderService } from '../purchase-order/PurchaseOrderService.js';
 import { PurchaseOrderScheduleLineService } from '../purchase-order-schedule-lines/PurchaseOrderScheduleLineService.js';
+import { PurchaseOrderNoteService } from '../purchase-order-notes/PurchaseOrderNoteService.js';
+import { PO_TEXT_TYPES } from '../purchase-order-notes/types.js';
 import { AuditLogger } from './AuditLogger.js';
 import { PAYMENT_TERMS } from '../../routes/reference/payment-terms.js';
 import { INCOTERMS } from '../../routes/reference/incoterms.js';
 
+export interface ExecutorDeps {
+  poService?: PurchaseOrderService;
+  auditLogger?: AuditLogger;
+  scheduleLineService?: PurchaseOrderScheduleLineService;
+  noteService?: PurchaseOrderNoteService;
+}
+
+const VALID_TEXT_TYPES = new Set(Object.keys(PO_TEXT_TYPES));
+
 export class Executor {
   private poService: PurchaseOrderService;
   private scheduleLineService: PurchaseOrderScheduleLineService;
+  private noteService: PurchaseOrderNoteService;
   private auditLogger: AuditLogger;
 
-  constructor(
-    poService?: PurchaseOrderService,
-    auditLogger?: AuditLogger,
-    scheduleLineService?: PurchaseOrderScheduleLineService,
-  ) {
-    this.poService = poService ?? new PurchaseOrderService();
+  constructor(deps: ExecutorDeps = {}) {
+    this.poService = deps.poService ?? new PurchaseOrderService();
     this.scheduleLineService =
-      scheduleLineService ?? new PurchaseOrderScheduleLineService();
-    this.auditLogger = auditLogger ?? new AuditLogger();
+      deps.scheduleLineService ?? new PurchaseOrderScheduleLineService();
+    this.noteService = deps.noteService ?? new PurchaseOrderNoteService();
+    this.auditLogger = deps.auditLogger ?? new AuditLogger();
   }
 
   async execute(
@@ -336,6 +345,129 @@ export class Executor {
           success: true,
           data: INCOTERMS,
         };
+      }
+
+      case 'GET_PO_NOTES': {
+        if (!poNumber)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: 'Missing PO number',
+          };
+        const result = await this.noteService.getNotes(poNumber);
+        if (!result.success)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: result.error.message,
+          };
+        return { intentId: action.intentId, success: true, data: result.data };
+      }
+
+      case 'UPDATE_PO_NOTE': {
+        if (!poNumber)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: 'Missing PO number',
+          };
+        const { textType: rawTextType, language: rawLang, plainLongText } =
+          fields as Record<string, string>;
+        const textType = rawTextType ?? 'F01';
+        const language = rawLang ?? 'EN';
+        if (!VALID_TEXT_TYPES.has(textType))
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: `Invalid text type "${textType}". Must be F01 (supplier-facing) or F02 (internal).`,
+          };
+        if (!plainLongText)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: 'Missing note text (plainLongText)',
+          };
+        const result = await this.noteService.updateNote(
+          poNumber,
+          textType,
+          language,
+          { plainLongText },
+        );
+        if (!result.success)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: result.error.message,
+          };
+        return { intentId: action.intentId, success: true, data: result.data };
+      }
+
+      case 'CREATE_PO_NOTE': {
+        if (!poNumber)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: 'Missing PO number',
+          };
+        const { textType: rawTextType, language: rawLang, plainLongText } =
+          fields as Record<string, string>;
+        const textType = rawTextType ?? 'F01';
+        const language = rawLang ?? 'EN';
+        if (!VALID_TEXT_TYPES.has(textType))
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: `Invalid text type "${textType}". Must be F01 (supplier-facing) or F02 (internal).`,
+          };
+        if (!plainLongText)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: 'Missing note text (plainLongText)',
+          };
+        const result = await this.noteService.createNote(poNumber, {
+          textObjectType: textType as 'F01' | 'F02',
+          language,
+          plainLongText,
+        });
+        if (!result.success)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: result.error.message,
+          };
+        return { intentId: action.intentId, success: true, data: result.data };
+      }
+
+      case 'DELETE_PO_NOTE': {
+        if (!poNumber)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: 'Missing PO number',
+          };
+        const { textType: rawTextType, language: rawLang } =
+          fields as Record<string, string>;
+        const textType = rawTextType ?? 'F01';
+        const language = rawLang ?? 'EN';
+        if (!VALID_TEXT_TYPES.has(textType))
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: `Invalid text type "${textType}". Must be F01 (supplier-facing) or F02 (internal).`,
+          };
+        const result = await this.noteService.deleteNote(
+          poNumber,
+          textType,
+          language,
+        );
+        if (!result.success)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: result.error.message,
+          };
+        return { intentId: action.intentId, success: true };
       }
 
       default:
