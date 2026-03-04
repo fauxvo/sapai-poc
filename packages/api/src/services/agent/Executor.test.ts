@@ -659,4 +659,46 @@ describe('Executor', () => {
     expect(result.results[0].error).toContain('F99');
     expect(noteService.updateNote).not.toHaveBeenCalled();
   });
+
+  it('normalizes invalid language to EN default', async () => {
+    const noteService = createMockNoteService();
+    const executor = new Executor({
+      poService: createMockPOService(),
+      auditLogger: createMockAuditLogger(),
+      noteService,
+    });
+
+    const plan: ExecutionPlan = {
+      planId: 'plan_notes_badlang',
+      createdAt: new Date().toISOString(),
+      requiresApproval: true,
+      summary: 'Update note with bad language',
+      intents: [
+        {
+          intentId: 'UPDATE_PO_NOTE',
+          description: 'Update note',
+          apiCall: {
+            method: 'PATCH',
+            path: '/sap/purchase-orders/4500000001/notes',
+            body: {
+              plainLongText: 'test',
+              language: 'English',
+            },
+          },
+          resolvedEntities: [],
+          risks: [],
+        },
+      ],
+    };
+
+    const result = await executor.execute(plan);
+
+    expect(result.overallSuccess).toBe(true);
+    expect(noteService.updateNote).toHaveBeenCalledWith(
+      '4500000001',
+      'F01',
+      'EN',
+      { plainLongText: 'test' },
+    );
+  });
 });

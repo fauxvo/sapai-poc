@@ -38,13 +38,19 @@ export function RunList() {
       /^(Email\s*\d+:.*|Subject:\s*.*|From:\s*.*|To:\s*.*|Date:\s*.*|CC:\s*.*|Sent:\s*.*)$/i;
     const inlineHeaderPattern =
       /\b(Subject|From|To|Date|CC|Sent):\s/gi;
-    const firstChunk = firstLines.join('\n');
-    const inlineMatches = firstChunk.match(inlineHeaderPattern) ?? [];
+    // Check if any single line contains multiple header keywords
+    // (e.g. "Subject: PO 123 From: Alice") — this detects single-line
+    // email headers without false-positiving on body text like
+    // "Subject: still unclear".
+    const firstLineInlineMatches =
+      firstLines[0]?.match(inlineHeaderPattern) ?? [];
     const hasSubject = firstLines.some((l) => /^Subject:\s/i.test(l.trim()))
-      || /\bSubject:\s/i.test(firstChunk);
+      || firstLineInlineMatches.length >= 2;
+    const lineHeaderCount = firstLines.filter((l) =>
+      headerPattern.test(l.trim()),
+    ).length;
     const hasHeaderBlock = hasSubject
-      && (firstLines.filter((l) => headerPattern.test(l.trim())).length >= 2
-        || inlineMatches.length >= 2);
+      && (lineHeaderCount >= 2 || firstLineInlineMatches.length >= 2);
     // Extract subject, stopping before an inline "From:" if present
     const subjectMatch = hasHeaderBlock
       ? pasted.match(/^Subject:\s*(.+?)(?:\s+From:\s.*)?$/m)
