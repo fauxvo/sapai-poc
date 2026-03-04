@@ -165,6 +165,13 @@ export class PlanBuilder {
 
         for (const entity of resolvedEntities) {
           if (entity.entityType === 'purchaseOrder') continue;
+          // Skip ambiguous/low — resolvedValue wasn't written to updatedFields,
+          // so showing it in the description contradicts the actual request body.
+          if (
+            entity.confidence === 'ambiguous' ||
+            entity.confidence === 'low'
+          )
+            continue;
           const fieldName = entity.entityType
             ? ENTITY_TYPE_TO_FIELD[entity.entityType]
             : null;

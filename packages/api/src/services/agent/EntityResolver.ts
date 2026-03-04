@@ -318,7 +318,7 @@ export class EntityResolver {
     // --- Tier 2: Net-days extraction (payment terms only) ---
     if (fieldName === 'paymentTerms') {
       const netDaysMatch = inputLower.match(
-        /(net|nt)\s*-?\s*(\d+)/,
+        /^(net|nt)\s*-?\s*(\d+)$/,
       );
       if (netDaysMatch) {
         const days = parseInt(netDaysMatch[2], 10);
