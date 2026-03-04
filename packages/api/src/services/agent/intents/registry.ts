@@ -468,6 +468,162 @@ export const intentRegistry: IntentDefinition[] = [
       'What does FOB mean?',
     ],
   },
+  {
+    id: 'GET_PO_NOTES',
+    name: 'View PO Notes',
+    description:
+      'Retrieve all header notes for a purchase order (all text types and languages)',
+    category: 'read',
+    confirmation: 'never',
+    requiredFields: [
+      {
+        name: 'poNumber',
+        type: 'string',
+        description:
+          'Purchase Order number (10-digit string, e.g., 4500000001)',
+      },
+    ],
+    optionalFields: [],
+    apiEndpoint: {
+      method: 'GET',
+      path: '/sap/purchase-orders/{poNumber}/notes',
+      pathParams: ['poNumber'],
+    },
+    examples: [
+      'Show me the notes on PO 4500000001',
+      'What notes are on purchase order 4500000001?',
+      'Get header text for PO 4500000001',
+    ],
+  },
+  {
+    id: 'UPDATE_PO_NOTE',
+    name: 'Update PO Note',
+    description:
+      'Update the text of an existing header note on a purchase order. Text types: F01 = Header Text (printed on PO sent to supplier), F02 = Header Note (internal buyer memo). Defaults to F01/EN if not specified.',
+    category: 'update',
+    confirmation: 'write_only',
+    requiredFields: [
+      {
+        name: 'poNumber',
+        type: 'string',
+        description:
+          'Purchase Order number (10-digit string, e.g., 4500000001)',
+      },
+      {
+        name: 'plainLongText',
+        type: 'string',
+        description: 'The new note text',
+      },
+    ],
+    optionalFields: [
+      {
+        name: 'textType', // maps to SAP field textObjectType
+        type: 'string',
+        description:
+          'Text object type: F01 (supplier-facing header text) or F02 (internal note). Defaults to F01.',
+      },
+      {
+        name: 'language',
+        type: 'string',
+        description:
+          'ISO 639-1 language code (2 chars, e.g., EN). Defaults to EN.',
+      },
+    ],
+    apiEndpoint: {
+      method: 'PATCH',
+      path: '/sap/purchase-orders/{poNumber}/notes',
+      pathParams: ['poNumber'],
+    },
+    examples: [
+      'Update the header text on PO 4500000001 to say "Deliver to dock 5"',
+      'Change the internal note on PO 4500000001',
+      'Set the supplier text on PO 4500000001 to "Rush order"',
+    ],
+  },
+  {
+    id: 'CREATE_PO_NOTE',
+    name: 'Create PO Note',
+    description:
+      'Create a new header note on a purchase order. Text types: F01 = Header Text (supplier-facing), F02 = Header Note (internal). Defaults to F01/EN.',
+    category: 'create',
+    confirmation: 'always',
+    requiredFields: [
+      {
+        name: 'poNumber',
+        type: 'string',
+        description:
+          'Purchase Order number (10-digit string, e.g., 4500000001)',
+      },
+      {
+        name: 'plainLongText',
+        type: 'string',
+        description: 'The note text',
+      },
+    ],
+    optionalFields: [
+      {
+        name: 'textType', // maps to SAP field textObjectType
+        type: 'string',
+        description:
+          'Text object type: F01 (supplier-facing header text) or F02 (internal note). Defaults to F01.',
+      },
+      {
+        name: 'language',
+        type: 'string',
+        description:
+          'ISO 639-1 language code (2 chars, e.g., EN). Defaults to EN.',
+      },
+    ],
+    apiEndpoint: {
+      method: 'POST',
+      path: '/sap/purchase-orders/{poNumber}/notes',
+      pathParams: ['poNumber'],
+    },
+    examples: [
+      'Add a note to PO 4500000001 saying "Deliver to dock 5"',
+      'Create an internal note on PO 4500000001',
+      'Add header text to purchase order 4500000001',
+    ],
+  },
+  {
+    id: 'DELETE_PO_NOTE',
+    name: 'Delete PO Note',
+    description:
+      'Delete a header note from a purchase order. Defaults to F01/EN if text type and language are not specified. No plainLongText needed — the note is identified by text type and language.',
+    category: 'delete',
+    confirmation: 'always',
+    requiredFields: [
+      {
+        name: 'poNumber',
+        type: 'string',
+        description:
+          'Purchase Order number (10-digit string, e.g., 4500000001)',
+      },
+    ],
+    optionalFields: [
+      {
+        name: 'textType', // maps to SAP field textObjectType
+        type: 'string',
+        description:
+          'Text object type: F01 (supplier-facing header text) or F02 (internal note). Defaults to F01.',
+      },
+      {
+        name: 'language',
+        type: 'string',
+        description:
+          'ISO 639-1 language code (2 chars, e.g., EN). Defaults to EN.',
+      },
+    ],
+    apiEndpoint: {
+      method: 'DELETE',
+      path: '/sap/purchase-orders/{poNumber}/notes',
+      pathParams: ['poNumber'],
+    },
+    examples: [
+      'Delete the header text on PO 4500000001',
+      'Remove the internal note from PO 4500000001',
+    ],
+  },
 ];
 
 export const intentMap = new Map(intentRegistry.map((i) => [i.id, i]));

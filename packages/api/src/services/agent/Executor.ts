@@ -6,24 +6,56 @@ import type {
 } from '@sapai/shared';
 import { PurchaseOrderService } from '../purchase-order/PurchaseOrderService.js';
 import { PurchaseOrderScheduleLineService } from '../purchase-order-schedule-lines/PurchaseOrderScheduleLineService.js';
+import { PurchaseOrderNoteService } from '../purchase-order-notes/PurchaseOrderNoteService.js';
+import { LanguageSchema, TextObjectTypeSchema } from '../purchase-order-notes/types.js';
 import { AuditLogger } from './AuditLogger.js';
 import { PAYMENT_TERMS } from '../../routes/reference/payment-terms.js';
 import { INCOTERMS } from '../../routes/reference/incoterms.js';
 
+export interface ExecutorDeps {
+  poService?: PurchaseOrderService;
+  auditLogger?: AuditLogger;
+  scheduleLineService?: PurchaseOrderScheduleLineService;
+  noteService?: PurchaseOrderNoteService;
+}
+
+/** Validate and normalize textType/language from LLM-supplied fields. */
+function parseNoteFields(fields: Record<string, unknown>): {
+  textType: 'F01' | 'F02';
+  language: string;
+  error?: string;
+} {
+  const rawTextType = fields.textType;
+  const rawLang = fields.language;
+  const typeResult = TextObjectTypeSchema.safeParse(rawTextType ?? 'F01');
+  if (!typeResult.success) {
+    return {
+      textType: 'F01',
+      language: '',
+      error: `Invalid text type "${rawTextType}". Must be F01 (supplier-facing) or F02 (internal).`,
+    };
+  }
+  const textType = typeResult.data;
+  const langResult = LanguageSchema.safeParse(rawLang);
+  const language = langResult.success ? langResult.data : (rawLang == null ? 'EN' : undefined);
+  if (!language) {
+    return { textType, language: '', error: `Invalid language code "${rawLang}". Use a 2-character ISO 639-1 code (e.g., EN, DE, FR).` };
+  }
+  return { textType, language };
+}
+
 export class Executor {
   private poService: PurchaseOrderService;
   private scheduleLineService: PurchaseOrderScheduleLineService;
+  private noteService: PurchaseOrderNoteService;
   private auditLogger: AuditLogger;
 
-  constructor(
-    poService?: PurchaseOrderService,
-    auditLogger?: AuditLogger,
-    scheduleLineService?: PurchaseOrderScheduleLineService,
-  ) {
-    this.poService = poService ?? new PurchaseOrderService();
+  constructor(deps: ExecutorDeps = {}) {
+    this.poService = deps.poService ?? new PurchaseOrderService();
     this.scheduleLineService =
-      scheduleLineService ?? new PurchaseOrderScheduleLineService();
-    this.auditLogger = auditLogger ?? new AuditLogger();
+      deps.scheduleLineService ?? new PurchaseOrderScheduleLineService();
+    this.noteService = deps.noteService ?? new PurchaseOrderNoteService();
+    this.auditLogger = deps.auditLogger ?? new AuditLogger();
   }
 
   async execute(
@@ -336,6 +368,122 @@ export class Executor {
           success: true,
           data: INCOTERMS,
         };
+      }
+
+      case 'GET_PO_NOTES': {
+        if (!poNumber)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: 'Missing PO number',
+          };
+        const result = await this.noteService.getNotes(poNumber);
+        if (!result.success)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: result.error.message,
+          };
+        return { intentId: action.intentId, success: true, data: result.data };
+      }
+
+      case 'UPDATE_PO_NOTE': {
+        if (!poNumber)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: 'Missing PO number',
+          };
+        const noteFields = parseNoteFields(fields);
+        if (noteFields.error)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: noteFields.error,
+          };
+        const { plainLongText } = fields;
+        if (typeof plainLongText !== 'string' || !plainLongText)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: 'Missing note text (plainLongText)',
+          };
+        const result = await this.noteService.updateNote(
+          poNumber,
+          noteFields.textType,
+          noteFields.language,
+          { plainLongText },
+        );
+        if (!result.success)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: result.error.message,
+          };
+        return { intentId: action.intentId, success: true, data: result.data };
+      }
+
+      case 'CREATE_PO_NOTE': {
+        if (!poNumber)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: 'Missing PO number',
+          };
+        const noteFields = parseNoteFields(fields);
+        if (noteFields.error)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: noteFields.error,
+          };
+        const { plainLongText } = fields;
+        if (typeof plainLongText !== 'string' || !plainLongText)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: 'Missing note text (plainLongText)',
+          };
+        const result = await this.noteService.createNote(poNumber, {
+          textObjectType: noteFields.textType,
+          language: noteFields.language,
+          plainLongText,
+        });
+        if (!result.success)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: result.error.message,
+          };
+        return { intentId: action.intentId, success: true, data: result.data };
+      }
+
+      case 'DELETE_PO_NOTE': {
+        if (!poNumber)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: 'Missing PO number',
+          };
+        const noteFields = parseNoteFields(fields);
+        if (noteFields.error)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: noteFields.error,
+          };
+        const result = await this.noteService.deleteNote(
+          poNumber,
+          noteFields.textType,
+          noteFields.language,
+        );
+        if (!result.success)
+          return {
+            intentId: action.intentId,
+            success: false,
+            error: result.error.message,
+          };
+        return { intentId: action.intentId, success: true };
       }
 
       default:

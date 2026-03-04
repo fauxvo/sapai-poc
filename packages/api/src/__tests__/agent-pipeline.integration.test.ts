@@ -103,7 +103,7 @@ describe('Agent Pipeline Integration (parse -> validate -> resolve -> plan -> ex
     const planStore = new PlanStore(db);
     auditLogger = new AuditLogger(db);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    executor = new Executor(mockPOService as any, auditLogger);
+    executor = new Executor({ poService: mockPOService as any, auditLogger });
     const logger = createLogger('test');
 
     const pipelineRunStore = new PipelineRunStore(db);
