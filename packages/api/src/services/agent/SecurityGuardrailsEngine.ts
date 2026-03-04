@@ -966,7 +966,40 @@ const guardrails: SecurityGuardrail[] = [
     appliesTo: ['update', 'create'],
     evaluate(ctx) {
       const version = ctx.intent.extractedFields.incotermsVersion;
-      if (version === undefined || version === null) return null;
+      const intentCode =
+        ctx.intent.extractedFields.incotermsClassification;
+
+      // When version is absent, check if a submitted classification
+      // is compatible with the PO's existing version.
+      if (version === undefined || version === null) {
+        const existingVersion = ctx.poHeader?.incotermsVersion;
+        if (
+          existingVersion &&
+          intentCode !== undefined &&
+          intentCode !== null
+        ) {
+          const validVersionsForCode = INCOTERMS_CODE_VERSIONS.get(
+            String(intentCode),
+          );
+          if (
+            validVersionsForCode &&
+            !validVersionsForCode.has(String(existingVersion))
+          ) {
+            const versionsList = [...validVersionsForCode].join(', ');
+            return {
+              ruleId: 'INVALID_INCOTERMS_VERSION',
+              ruleName: 'Invalid Incoterms Version',
+              severity: 'block',
+              intentId: ctx.intent.intentId,
+              field: 'incotermsClassification',
+              message: `Incoterms code "${intentCode}" is valid in version ${versionsList}, but the PO currently uses version "${existingVersion}".`,
+              currentValue: String(intentCode),
+              suggestedFix: `Update incotermsVersion to ${versionsList} alongside this code, or choose a code valid for version ${existingVersion}.`,
+            };
+          }
+        }
+        return null;
+      }
 
       if (!VALID_INCOTERMS_VERSIONS.includes(String(version))) {
         return {
@@ -982,8 +1015,7 @@ const guardrails: SecurityGuardrail[] = [
       }
 
       const incotermsCode =
-        ctx.intent.extractedFields.incotermsClassification ??
-        ctx.poHeader?.incotermsClassification;
+        intentCode ?? ctx.poHeader?.incotermsClassification;
       if (incotermsCode !== undefined && incotermsCode !== null) {
         const validVersionsForCode = INCOTERMS_CODE_VERSIONS.get(
           String(incotermsCode),

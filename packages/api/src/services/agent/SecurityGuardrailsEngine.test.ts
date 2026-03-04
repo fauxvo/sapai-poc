@@ -26,6 +26,7 @@ function makePOEntity(
     currency: string;
     supplier: string;
     incotermsClassification: string;
+    incotermsVersion: string;
   }> = {},
 ): ResolvedEntity {
   return {
@@ -48,6 +49,7 @@ function makePOEntity(
         paymentTerms: 'NET30',
         incotermsClassification:
           overrides.incotermsClassification ?? '',
+        incotermsVersion: overrides.incotermsVersion ?? '',
         createdBy: 'TESTUSER',
         creationDate: '2025-01-01',
         isDeleted: overrides.isDeleted ?? false,
@@ -1685,6 +1687,55 @@ describe('SecurityGuardrailsEngine', () => {
     expect(block).toBeDefined();
     expect(block!.message).toContain('DAF');
     expect(block!.message).toContain('2010');
+  });
+
+  it('blocks code-only update when PO header has incompatible version', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'DAF',
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001', {
+            incotermsVersion: '2020',
+            incotermsClassification: 'FOB',
+          }),
+        ],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+    );
+    expect(block).toBeDefined();
+    expect(block!.field).toBe('incotermsClassification');
+    expect(block!.message).toContain('DAF');
+    expect(block!.message).toContain('2020');
+  });
+
+  it('passes code-only update when PO version is compatible', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'FOB',
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001', {
+            incotermsVersion: '2010',
+            incotermsClassification: 'CIF',
+          }),
+        ],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+      ),
+    ).toBe(false);
   });
 
   it('blocks version-exclusive code with wrong version (DPU + 2010)', () => {

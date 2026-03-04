@@ -51,8 +51,8 @@ const listRoute = createRoute({
   tags: ['Reference Data'],
   summary: 'List available Incoterms classifications',
   description:
-    'Returns known Incoterms classifications with their version. ' +
-    'Includes both Incoterms 2010 and 2020 entries.',
+    'Returns known Incoterms classifications. Each code appears once ' +
+    'with its latest version. 2010-exclusive codes show version 2010.',
   responses: {
     [HttpStatusCodes.OK]: jsonContent(
       z.object({
@@ -66,9 +66,13 @@ const listRoute = createRoute({
 
 const app = new OpenAPIHono();
 
-export const UNIQUE_INCOTERMS = INCOTERMS.filter(
-  (t, i, arr) => arr.findIndex((u) => u.key === t.key) === i,
-);
+export const UNIQUE_INCOTERMS = [
+  ...new Map(
+    [...INCOTERMS]
+      .sort((a, b) => a.version.localeCompare(b.version))
+      .map((t) => [t.key, t] as const),
+  ).values(),
+];
 
 app.openapi(listRoute, (c) => {
   return c.json(

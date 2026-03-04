@@ -126,6 +126,7 @@ function summarizePOHeader(
     currency: po.documentCurrency ?? '',
     paymentTerms: po.paymentTerms ?? '',
     incotermsClassification: po.incotermsClassification ?? '',
+    incotermsVersion: po.incotermsVersion ?? '',
     createdBy: po.createdByUser ?? '',
     creationDate: po.creationDate
       ? new Date(po.creationDate as unknown as string)
