@@ -660,7 +660,7 @@ describe('Executor', () => {
     expect(noteService.updateNote).not.toHaveBeenCalled();
   });
 
-  it('normalizes invalid language to EN default', async () => {
+  it('rejects invalid language code', async () => {
     const noteService = createMockNoteService();
     const executor = new Executor({
       poService: createMockPOService(),
@@ -693,12 +693,10 @@ describe('Executor', () => {
 
     const result = await executor.execute(plan);
 
-    expect(result.overallSuccess).toBe(true);
-    expect(noteService.updateNote).toHaveBeenCalledWith(
-      '4500000001',
-      'F01',
-      'EN',
-      { plainLongText: 'test' },
-    );
+    expect(result.overallSuccess).toBe(false);
+    expect(result.results[0].success).toBe(false);
+    expect(result.results[0].error).toContain('Invalid language code');
+    expect(result.results[0].error).toContain('English');
+    expect(noteService.updateNote).not.toHaveBeenCalled();
   });
 });

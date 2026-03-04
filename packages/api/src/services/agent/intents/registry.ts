@@ -589,7 +589,7 @@ export const intentRegistry: IntentDefinition[] = [
     id: 'DELETE_PO_NOTE',
     name: 'Delete PO Note',
     description:
-      'Delete a header note from a purchase order. Defaults to F01/EN if text type and language are not specified.',
+      'Delete a header note from a purchase order. Defaults to F01/EN if text type and language are not specified. No plainLongText needed — the note is identified by text type and language.',
     category: 'delete',
     confirmation: 'always',
     requiredFields: [

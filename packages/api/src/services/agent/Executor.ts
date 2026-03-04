@@ -7,7 +7,7 @@ import type {
 import { PurchaseOrderService } from '../purchase-order/PurchaseOrderService.js';
 import { PurchaseOrderScheduleLineService } from '../purchase-order-schedule-lines/PurchaseOrderScheduleLineService.js';
 import { PurchaseOrderNoteService } from '../purchase-order-notes/PurchaseOrderNoteService.js';
-import { LanguageSchema, PO_TEXT_TYPES } from '../purchase-order-notes/types.js';
+import { LanguageSchema, TextObjectTypeSchema } from '../purchase-order-notes/types.js';
 import { AuditLogger } from './AuditLogger.js';
 import { PAYMENT_TERMS } from '../../routes/reference/payment-terms.js';
 import { INCOTERMS } from '../../routes/reference/incoterms.js';
@@ -19,28 +19,27 @@ export interface ExecutorDeps {
   noteService?: PurchaseOrderNoteService;
 }
 
-const VALID_TEXT_TYPES = new Set(Object.keys(PO_TEXT_TYPES));
-
 /** Validate and normalize textType/language from LLM-supplied fields. */
 function parseNoteFields(fields: Record<string, string>): {
-  textType: string;
+  textType: 'F01' | 'F02';
   language: string;
   error?: string;
 } {
   const rawTextType = fields.textType;
   const rawLang = fields.language;
-  const textType = rawTextType ?? 'F01';
+  const typeResult = TextObjectTypeSchema.safeParse(rawTextType ?? 'F01');
+  if (!typeResult.success) {
+    return {
+      textType: 'F01',
+      language: '',
+      error: `Invalid text type "${rawTextType}". Must be F01 (supplier-facing) or F02 (internal).`,
+    };
+  }
+  const textType = typeResult.data;
   const langResult = LanguageSchema.safeParse(rawLang);
   const language = langResult.success ? langResult.data : (rawLang == null ? 'EN' : undefined);
   if (!language) {
     return { textType, language: '', error: `Invalid language code "${rawLang}". Use a 2-character ISO 639-1 code (e.g., EN, DE, FR).` };
-  }
-  if (!VALID_TEXT_TYPES.has(textType)) {
-    return {
-      textType,
-      language,
-      error: `Invalid text type "${textType}". Must be F01 (supplier-facing) or F02 (internal).`,
-    };
   }
   return { textType, language };
 }
@@ -405,7 +404,7 @@ export class Executor {
             error: noteFields.error,
           };
         const { plainLongText } = fields as Record<string, string>;
-        if (!plainLongText)
+        if (typeof plainLongText !== 'string' || !plainLongText)
           return {
             intentId: action.intentId,
             success: false,
@@ -443,14 +442,14 @@ export class Executor {
             error: noteFields.error,
           };
         const { plainLongText } = fields as Record<string, string>;
-        if (!plainLongText)
+        if (typeof plainLongText !== 'string' || !plainLongText)
           return {
             intentId: action.intentId,
             success: false,
             error: 'Missing note text (plainLongText)',
           };
         const result = await this.noteService.createNote(poNumber, {
-          textObjectType: noteFields.textType as 'F01' | 'F02',
+          textObjectType: noteFields.textType,
           language: noteFields.language,
           plainLongText,
         });
