@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { incotermsApp } from './incoterms.js';
-import { INCOTERMS } from './incoterms.js';
+import { incotermsApp, UNIQUE_INCOTERMS } from './incoterms.js';
 
 describe('GET /incoterms', () => {
   it('returns all incoterms with success envelope', async () => {
@@ -9,7 +8,7 @@ describe('GET /incoterms', () => {
 
     const body = await res.json();
     expect(body.success).toBe(true);
-    expect(body.data).toHaveLength(INCOTERMS.length);
+    expect(body.data).toHaveLength(UNIQUE_INCOTERMS.length);
   });
 
   it('includes FOB with correct description', async () => {

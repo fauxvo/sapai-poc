@@ -148,6 +148,7 @@ export interface POHeaderSummary {
   currency: string;
   paymentTerms: string;
   incotermsClassification: string;
+  incotermsVersion: string;
   createdBy: string;
   creationDate: string;
   isDeleted: boolean;

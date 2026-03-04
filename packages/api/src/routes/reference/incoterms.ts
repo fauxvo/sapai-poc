@@ -15,6 +15,7 @@ const IncotermSchema = z
  * Covers both Incoterms 2010 and 2020 versions commonly used in SAP.
  */
 export const INCOTERMS = [
+  // Incoterms 2020
   { key: 'CFR', description: 'Cost and Freight', version: '2020' },
   { key: 'CIF', description: 'Cost, Insurance and Freight', version: '2020' },
   { key: 'CIP', description: 'Carriage and Insurance Paid To', version: '2020' },
@@ -26,6 +27,17 @@ export const INCOTERMS = [
   { key: 'FAS', description: 'Free Alongside Ship', version: '2020' },
   { key: 'FCA', description: 'Free Carrier', version: '2020' },
   { key: 'FOB', description: 'Free on Board', version: '2020' },
+  // Incoterms 2010 — codes shared with 2020
+  { key: 'CFR', description: 'Cost and Freight', version: '2010' },
+  { key: 'CIF', description: 'Cost, Insurance and Freight', version: '2010' },
+  { key: 'CIP', description: 'Carriage and Insurance Paid To', version: '2010' },
+  { key: 'CPT', description: 'Carriage Paid To', version: '2010' },
+  { key: 'DDP', description: 'Delivered Duty Paid', version: '2010' },
+  { key: 'EXW', description: 'Ex Works', version: '2010' },
+  { key: 'FAS', description: 'Free Alongside Ship', version: '2010' },
+  { key: 'FCA', description: 'Free Carrier', version: '2010' },
+  { key: 'FOB', description: 'Free on Board', version: '2010' },
+  // Incoterms 2010 — exclusive codes (not in 2020)
   { key: 'DAF', description: 'Delivered at Frontier', version: '2010' },
   { key: 'DES', description: 'Delivered Ex Ship', version: '2010' },
   { key: 'DEQ', description: 'Delivered Ex Quay', version: '2010' },
@@ -39,8 +51,8 @@ const listRoute = createRoute({
   tags: ['Reference Data'],
   summary: 'List available Incoterms classifications',
   description:
-    'Returns known Incoterms classifications with their version. ' +
-    'Includes both Incoterms 2010 and 2020 entries.',
+    'Returns known Incoterms classifications. Each code appears once ' +
+    'with its latest version. 2010-exclusive codes show version 2010.',
   responses: {
     [HttpStatusCodes.OK]: jsonContent(
       z.object({
@@ -54,9 +66,17 @@ const listRoute = createRoute({
 
 const app = new OpenAPIHono();
 
+export const UNIQUE_INCOTERMS = [
+  ...new Map(
+    [...INCOTERMS]
+      .sort((a, b) => a.version.localeCompare(b.version))
+      .map((t) => [t.key, t] as const),
+  ).values(),
+].sort((a, b) => a.key.localeCompare(b.key));
+
 app.openapi(listRoute, (c) => {
   return c.json(
-    { success: true as const, data: [...INCOTERMS] },
+    { success: true as const, data: UNIQUE_INCOTERMS },
     HttpStatusCodes.OK,
   );
 });

@@ -75,6 +75,26 @@ function extractItemMeta(
 }
 
 // ---------------------------------------------------------------------------
+// Pre-computed constants derived from immutable reference data
+// ---------------------------------------------------------------------------
+
+const VALID_INCOTERMS_VERSIONS: string[] = [
+  ...new Set(INCOTERMS.map((t) => t.version)),
+].sort();
+
+const INCOTERMS_CODE_VERSIONS: Map<string, Set<string>> = new Map();
+for (const t of INCOTERMS) {
+  const versions = INCOTERMS_CODE_VERSIONS.get(t.key);
+  if (versions) {
+    versions.add(t.version);
+  } else {
+    INCOTERMS_CODE_VERSIONS.set(t.key, new Set([t.version]));
+  }
+}
+
+const SAP_INCOTERMS_LOCATION_MAX_LENGTH = 70;
+
+// ---------------------------------------------------------------------------
 // SAP Security Guardrail Definitions
 // ---------------------------------------------------------------------------
 
@@ -920,7 +940,7 @@ const guardrails: SecurityGuardrail[] = [
         (entity.metadata?.availableValues as string[]) ??
         entity.candidates?.map((c) => c.resolvedValue) ??
         [];
-      const allCodes = INCOTERMS.map((t) => t.key).join(', ');
+      const allCodes = [...new Set(INCOTERMS.map((t) => t.key))].join(', ');
       return {
         ruleId: 'INVALID_INCOTERMS',
         ruleName: 'Invalid Incoterms',
@@ -930,6 +950,156 @@ const guardrails: SecurityGuardrail[] = [
         message: `"${entity.originalValue}" could not be confidently resolved to an Incoterms code.${available.length > 0 ? ` Candidates: ${available.join(', ')}` : ''}`,
         currentValue: entity.originalValue,
         suggestedFix: `Use one of: ${allCodes}`,
+      };
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // 24. INVALID_INCOTERMS_VERSION — block when version is not recognized
+  // -----------------------------------------------------------------------
+  {
+    id: 'INVALID_INCOTERMS_VERSION',
+    name: 'Invalid Incoterms Version',
+    description:
+      'Blocks when incotermsVersion is not recognized or mismatches the classification code',
+    severity: 'block',
+    appliesTo: ['update', 'create'],
+    evaluate(ctx) {
+      const version = ctx.intent.extractedFields.incotermsVersion;
+      const intentCode =
+        ctx.intent.extractedFields.incotermsClassification;
+
+      // When version is absent, check if a submitted classification
+      // is compatible with the PO's existing version.
+      if (version === undefined || version === null) {
+        const existingVersion = ctx.poHeader?.incotermsVersion;
+        if (
+          existingVersion &&
+          intentCode !== undefined &&
+          intentCode !== null
+        ) {
+          const validVersionsForCode = INCOTERMS_CODE_VERSIONS.get(
+            String(intentCode),
+          );
+          if (
+            validVersionsForCode &&
+            !validVersionsForCode.has(String(existingVersion))
+          ) {
+            const versionsList = [...validVersionsForCode].join(', ');
+            return {
+              ruleId: 'INVALID_INCOTERMS_VERSION',
+              ruleName: 'Invalid Incoterms Version',
+              severity: 'block',
+              intentId: ctx.intent.intentId,
+              field: 'incotermsClassification',
+              message: `Incoterms code "${intentCode}" is valid in version ${versionsList}, but the PO currently uses version "${existingVersion}".`,
+              currentValue: String(intentCode),
+              suggestedFix: `Update incotermsVersion to ${versionsList} alongside this code, or choose a code valid for version ${existingVersion}.`,
+            };
+          }
+        }
+        return null;
+      }
+
+      if (!VALID_INCOTERMS_VERSIONS.includes(String(version))) {
+        return {
+          ruleId: 'INVALID_INCOTERMS_VERSION',
+          ruleName: 'Invalid Incoterms Version',
+          severity: 'block',
+          intentId: ctx.intent.intentId,
+          field: 'incotermsVersion',
+          message: `"${version}" is not a recognized Incoterms version.`,
+          currentValue: String(version),
+          suggestedFix: `Use one of: ${VALID_INCOTERMS_VERSIONS.join(', ')}`,
+        };
+      }
+
+      const incotermsCode =
+        intentCode !== undefined
+          ? intentCode
+          : ctx.poHeader?.incotermsClassification;
+      if (incotermsCode !== undefined && incotermsCode !== null) {
+        const validVersionsForCode = INCOTERMS_CODE_VERSIONS.get(
+          String(incotermsCode),
+        );
+        if (
+          validVersionsForCode &&
+          !validVersionsForCode.has(String(version))
+        ) {
+          const versionsList = [...validVersionsForCode].join(', ');
+          return {
+            ruleId: 'INVALID_INCOTERMS_VERSION',
+            ruleName: 'Invalid Incoterms Version',
+            severity: 'block',
+            intentId: ctx.intent.intentId,
+            field: 'incotermsVersion',
+            message: `Incoterms code "${incotermsCode}" is valid in version ${versionsList}, but version "${version}" was specified.`,
+            currentValue: String(version),
+            suggestedFix: `Use version ${versionsList} with code "${incotermsCode}", or choose a code valid for version ${version}.`,
+          };
+        }
+      }
+
+      return null;
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // 25. INVALID_INCOTERMS_LOCATION1 — block when location1 exceeds max length
+  // -----------------------------------------------------------------------
+  {
+    id: 'INVALID_INCOTERMS_LOCATION1',
+    name: 'Invalid Incoterms Location 1',
+    description:
+      'Blocks when incotermsLocation1 exceeds SAP maximum length',
+    severity: 'block',
+    appliesTo: ['update', 'create'],
+    evaluate(ctx) {
+      const location = ctx.intent.extractedFields.incotermsLocation1;
+      if (location === undefined || location === null) return null;
+
+      const value = String(location);
+      if (value.length <= SAP_INCOTERMS_LOCATION_MAX_LENGTH) return null;
+
+      return {
+        ruleId: 'INVALID_INCOTERMS_LOCATION1',
+        ruleName: 'Invalid Incoterms Location 1',
+        severity: 'block',
+        intentId: ctx.intent.intentId,
+        field: 'incotermsLocation1',
+        message: `Incoterms location 1 is ${value.length} characters — SAP maximum is ${SAP_INCOTERMS_LOCATION_MAX_LENGTH}.`,
+        currentValue: value,
+        suggestedFix: `Shorten the location text to ${SAP_INCOTERMS_LOCATION_MAX_LENGTH} characters or fewer.`,
+      };
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // 26. INVALID_INCOTERMS_LOCATION2 — block when location2 exceeds max length
+  // -----------------------------------------------------------------------
+  {
+    id: 'INVALID_INCOTERMS_LOCATION2',
+    name: 'Invalid Incoterms Location 2',
+    description:
+      'Blocks when incotermsLocation2 exceeds SAP maximum length',
+    severity: 'block',
+    appliesTo: ['update', 'create'],
+    evaluate(ctx) {
+      const location = ctx.intent.extractedFields.incotermsLocation2;
+      if (location === undefined || location === null) return null;
+
+      const value = String(location);
+      if (value.length <= SAP_INCOTERMS_LOCATION_MAX_LENGTH) return null;
+
+      return {
+        ruleId: 'INVALID_INCOTERMS_LOCATION2',
+        ruleName: 'Invalid Incoterms Location 2',
+        severity: 'block',
+        intentId: ctx.intent.intentId,
+        field: 'incotermsLocation2',
+        message: `Incoterms location 2 is ${value.length} characters — SAP maximum is ${SAP_INCOTERMS_LOCATION_MAX_LENGTH}.`,
+        currentValue: value,
+        suggestedFix: `Shorten the location text to ${SAP_INCOTERMS_LOCATION_MAX_LENGTH} characters or fewer.`,
       };
     },
   },

@@ -25,6 +25,8 @@ function makePOEntity(
     totalItems: number;
     currency: string;
     supplier: string;
+    incotermsClassification: string;
+    incotermsVersion: string;
   }> = {},
 ): ResolvedEntity {
   return {
@@ -45,6 +47,9 @@ function makePOEntity(
         purchasingGroup: '001',
         currency: overrides.currency ?? 'USD',
         paymentTerms: 'NET30',
+        incotermsClassification:
+          overrides.incotermsClassification ?? '',
+        incotermsVersion: overrides.incotermsVersion ?? '',
         createdBy: 'TESTUSER',
         creationDate: '2025-01-01',
         isDeleted: overrides.isDeleted ?? false,
@@ -1506,6 +1511,371 @@ describe('SecurityGuardrailsEngine', () => {
     expect(
       result.violations.some(
         (v) => v.ruleId === 'INVALID_PAYMENT_TERMS',
+      ),
+    ).toBe(false);
+  });
+
+  // -----------------------------------------------------------------------
+  // INVALID_INCOTERMS_VERSION
+  // -----------------------------------------------------------------------
+  it('blocks when incotermsVersion is not a recognized version', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsVersion: '2025',
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.field).toBe('incotermsVersion');
+    expect(block!.message).toContain('2025');
+    expect(block!.suggestedFix).toContain('2020');
+  });
+
+  it('blocks when incotermsVersion is an empty string', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsVersion: '',
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+  });
+
+  it('passes when incotermsVersion is valid', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsVersion: '2020',
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+      ),
+    ).toBe(false);
+  });
+
+  it('blocks when incotermsVersion mismatches classification code', () => {
+    const validIncoterm: ResolvedEntity = {
+      originalValue: 'DAF',
+      resolvedValue: 'DAF',
+      resolvedLabel: 'DAF — Delivered at Frontier',
+      confidence: 'exact',
+      matchType: 'exact_key',
+      entityType: 'incoterm',
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'DAF',
+          incotermsVersion: '2020',
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), validIncoterm],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.message).toContain('DAF');
+    expect(block!.message).toContain('2010');
+    expect(block!.message).toContain('2020');
+  });
+
+  it('passes when incotermsVersion matches classification code', () => {
+    const validIncoterm: ResolvedEntity = {
+      originalValue: 'FOB',
+      resolvedValue: 'FOB',
+      resolvedLabel: 'FOB — Free on Board',
+      confidence: 'exact',
+      matchType: 'exact_key',
+      entityType: 'incoterm',
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'FOB',
+          incotermsVersion: '2020',
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), validIncoterm],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+      ),
+    ).toBe(false);
+  });
+
+  it('passes for multi-version code with either valid version (FOB + 2010)', () => {
+    const validIncoterm: ResolvedEntity = {
+      originalValue: 'FOB',
+      resolvedValue: 'FOB',
+      resolvedLabel: 'FOB — Free on Board',
+      confidence: 'exact',
+      matchType: 'exact_key',
+      entityType: 'incoterm',
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'FOB',
+          incotermsVersion: '2010',
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), validIncoterm],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+      ),
+    ).toBe(false);
+  });
+
+  it('blocks version-only update when PO header has incompatible code', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsVersion: '2020',
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001', {
+            incotermsClassification: 'DAF',
+          }),
+        ],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+    );
+    expect(block).toBeDefined();
+    expect(block!.message).toContain('DAF');
+    expect(block!.message).toContain('2010');
+  });
+
+  it('blocks code-only update when PO header has incompatible version', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'DAF',
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001', {
+            incotermsVersion: '2020',
+            incotermsClassification: 'FOB',
+          }),
+        ],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+    );
+    expect(block).toBeDefined();
+    expect(block!.field).toBe('incotermsClassification');
+    expect(block!.message).toContain('DAF');
+    expect(block!.message).toContain('2020');
+  });
+
+  it('passes code-only update when PO version is compatible', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'FOB',
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001', {
+            incotermsVersion: '2010',
+            incotermsClassification: 'CIF',
+          }),
+        ],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+      ),
+    ).toBe(false);
+  });
+
+  it('passes when classification is cleared (null) alongside version update', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsVersion: '2020',
+          incotermsClassification: null,
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001', {
+            incotermsVersion: '2010',
+            incotermsClassification: 'DAF',
+          }),
+        ],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+      ),
+    ).toBe(false);
+  });
+
+  it('blocks version-exclusive code with wrong version (DPU + 2010)', () => {
+    const validIncoterm: ResolvedEntity = {
+      originalValue: 'DPU',
+      resolvedValue: 'DPU',
+      resolvedLabel: 'DPU — Delivered at Place Unloaded',
+      confidence: 'exact',
+      matchType: 'exact_key',
+      entityType: 'incoterm',
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'DPU',
+          incotermsVersion: '2010',
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), validIncoterm],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+    );
+    expect(block).toBeDefined();
+    expect(block!.message).toContain('DPU');
+    expect(block!.message).toContain('2020');
+  });
+
+  // -----------------------------------------------------------------------
+  // INVALID_INCOTERMS_LOCATION1
+  // -----------------------------------------------------------------------
+  it('blocks when incotermsLocation1 exceeds SAP maximum length', () => {
+    const longLocation = 'A'.repeat(71);
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsLocation1: longLocation,
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_LOCATION1',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.field).toBe('incotermsLocation1');
+    expect(block!.message).toContain('71 characters');
+  });
+
+  it('passes when incotermsLocation1 is within limit', () => {
+    const validLocation = 'A'.repeat(70);
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsLocation1: validLocation,
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_INCOTERMS_LOCATION1',
+      ),
+    ).toBe(false);
+  });
+
+  // -----------------------------------------------------------------------
+  // INVALID_INCOTERMS_LOCATION2
+  // -----------------------------------------------------------------------
+  it('blocks when incotermsLocation2 exceeds SAP maximum length', () => {
+    const longLocation = 'A'.repeat(71);
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsLocation2: longLocation,
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_LOCATION2',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.field).toBe('incotermsLocation2');
+    expect(block!.message).toContain('71 characters');
+  });
+
+  it('passes when incotermsLocation2 is within limit', () => {
+    const validLocation = 'A'.repeat(70);
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsLocation2: validLocation,
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_INCOTERMS_LOCATION2',
       ),
     ).toBe(false);
   });
