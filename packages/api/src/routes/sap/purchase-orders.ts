@@ -382,8 +382,10 @@ type POItem = z.infer<typeof PurchaseOrderItemSchema>;
 
 /** Return a validation error object if the list contains duplicate values. */
 function findDuplicates(values: string[]) {
-  const unique = new Set(values);
-  if (unique.size !== values.length) {
+  // Strip leading zeros so '10' and '00010' are treated as the same item
+  const normalized = values.map((v) => v.replace(/^0+/, '') || '0');
+  const unique = new Set(normalized);
+  if (unique.size !== normalized.length) {
     return {
       httpStatus: 400 as const,
       code: 'VALIDATION',
