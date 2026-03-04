@@ -663,7 +663,7 @@ export class EntityResolver {
           confidence: 'exact',
           matchType: 'numeric_pad',
           entityType: 'purchaseOrderItem',
-          metadata: this.itemMetadata(match),
+          metadata: this.itemMetadata(match, poNumber),
         };
       }
 
@@ -762,7 +762,7 @@ export class EntityResolver {
           confidence: 'exact',
           matchType: 'numeric_pad',
           entityType: 'purchaseOrderItem',
-          metadata: this.itemMetadata(match),
+          metadata: this.itemMetadata(match, poNumber),
         };
       }
 
@@ -852,7 +852,7 @@ export class EntityResolver {
           confidence: 'exact',
           matchType: 'numeric_pad',
           entityType: 'purchaseOrderItem',
-          metadata: this.itemMetadata(item),
+          metadata: this.itemMetadata(item, poNumber),
         };
       }
       await trace({
@@ -895,7 +895,7 @@ export class EntityResolver {
             confidence: 'exact',
             matchType: 'numeric_pad',
             entityType: 'purchaseOrderItem',
-            metadata: this.itemMetadata(item),
+            metadata: this.itemMetadata(item, poNumber),
           };
         }
         await trace({
@@ -944,7 +944,7 @@ export class EntityResolver {
         confidence: 'exact',
         matchType: 'exact_text',
         entityType: 'purchaseOrderItem',
-        metadata: this.itemMetadata(item),
+        metadata: this.itemMetadata(item, poNumber),
       };
     }
 
@@ -964,7 +964,7 @@ export class EntityResolver {
         confidence: 'high',
         matchType: 'substring',
         entityType: 'purchaseOrderItem',
-        metadata: this.itemMetadata(item),
+        metadata: this.itemMetadata(item, poNumber),
       };
     }
 
@@ -983,7 +983,7 @@ export class EntityResolver {
           confidence: 'high' as const,
           matchType: 'substring' as const,
           entityType: 'purchaseOrderItem' as const,
-          metadata: this.itemMetadata(item),
+          metadata: this.itemMetadata(item, poNumber),
         })),
       };
     }
@@ -1015,7 +1015,7 @@ export class EntityResolver {
         matchType: 'fuzzy',
         entityType: 'purchaseOrderItem',
         metadata: {
-          ...this.itemMetadata(item),
+          ...this.itemMetadata(item, poNumber),
           fuzzyScore: score,
         },
       };
@@ -1037,7 +1037,7 @@ export class EntityResolver {
           matchType: 'fuzzy' as const,
           entityType: 'purchaseOrderItem' as const,
           metadata: {
-            ...this.itemMetadata(item),
+            ...this.itemMetadata(item, poNumber),
             fuzzyScore: score,
           },
         })),
@@ -1086,7 +1086,7 @@ export class EntityResolver {
     return /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : undefined;
   }
 
-  private itemMetadata(item: PurchaseOrderItem): Record<string, unknown> {
+  private itemMetadata(item: PurchaseOrderItem, poNumber?: string): Record<string, unknown> {
     // Extract delivery date and schedule line number from the first schedule
     // line. Most PO items have exactly one schedule line; when multiple exist
     // we use the first (lowest-numbered) line.
@@ -1101,6 +1101,7 @@ export class EntityResolver {
       : undefined;
 
     return {
+      purchaseOrder: poNumber ?? item.purchaseOrder ?? '',
       itemNumber: item.purchaseOrderItem,
       description: item.purchaseOrderItemText ?? '',
       material: getMaterial(item) ?? '',

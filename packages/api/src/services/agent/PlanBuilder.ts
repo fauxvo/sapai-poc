@@ -278,13 +278,23 @@ export class PlanBuilder {
         continue;
       }
 
+      // Only these fields are valid in BatchUpdateItemInputSchema
+      const BATCH_ITEM_FIELDS = ['quantity', 'plant', 'description'] as const;
+
       const items: Array<Record<string, unknown>> = [];
       const allEntities: ResolvedEntity[] = [];
       const itemDescriptions: string[] = [];
 
       for (let j = 0; j < group.length; j++) {
         const action = group[j].action;
-        items.push({ ...action.apiCall.body, itemNumber: extracted[j] });
+        const body = action.apiCall.body ?? {};
+        const filtered: Record<string, unknown> = {
+          itemNumber: extracted[j],
+        };
+        for (const key of BATCH_ITEM_FIELDS) {
+          if (body[key] !== undefined) filtered[key] = body[key];
+        }
+        items.push(filtered);
         allEntities.push(...action.resolvedEntities);
         itemDescriptions.push(action.description);
       }

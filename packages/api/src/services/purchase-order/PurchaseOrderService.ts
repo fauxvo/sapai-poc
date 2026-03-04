@@ -483,8 +483,15 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
       const resultMap = new Map<string, BatchUpdateItemResult>();
       const updatable: typeof input.items = [];
 
+      const seen = new Set<string>();
       for (const update of input.items) {
         const padded = padItemNumber(update.itemNumber);
+        if (seen.has(padded)) {
+          throw new Error(
+            `Duplicate item number in batch: ${update.itemNumber}`,
+          );
+        }
+        seen.add(padded);
         const existing = itemMap.get(padded);
         if (!existing) {
           resultMap.set(update.itemNumber, {
@@ -555,9 +562,21 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
       }
 
       // Return results in original input order
-      const results = input.items.map(
-        (item) => resultMap.get(item.itemNumber)!,
-      );
+      const results: BatchUpdateItemResult[] = input.items.map((item) => {
+        const entry = resultMap.get(item.itemNumber);
+        if (!entry) {
+          return {
+            purchaseOrderItem: item.itemNumber,
+            success: false as const,
+            error: {
+              httpStatus: 500,
+              code: 'INTERNAL',
+              message: `No result recorded for item ${item.itemNumber}`,
+            },
+          };
+        }
+        return entry;
+      });
       const totalSucceeded = results.filter((r) => r.success).length;
 
       return {

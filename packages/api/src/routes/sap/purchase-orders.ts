@@ -540,7 +540,7 @@ app.openapi(batchUpdateItemsRoute, async (c) => {
   const { items } = c.req.valid('json');
 
   const dupErr = findDuplicates(
-    items.map((i: { itemNumber: string }) => i.itemNumber),
+    items.map((i) => i.itemNumber),
   );
   if (dupErr) return c.json(errJson(dupErr), HttpStatusCodes.BAD_REQUEST);
 

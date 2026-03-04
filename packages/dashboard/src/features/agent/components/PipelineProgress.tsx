@@ -1212,7 +1212,7 @@ function ItemResolutionCard({ item }: { item: ProgressItem }) {
       {/* ---- Tier 3: Supporting Data — SAP metadata ---- */}
       {isResolved &&
         meta &&
-        !!(meta.quantity || meta.netPrice || meta.plant || meta.material || meta.description || meta.deliveryDate) && (
+        !!(meta.itemNumber || meta.quantity || meta.netPrice || meta.plant || meta.material || meta.description || meta.deliveryDate) && (
           <div
             className={`border-t px-3 py-2 ${
               hasCorroboration && finalPct! >= 80
@@ -1224,6 +1224,14 @@ function ItemResolutionCard({ item }: { item: ProgressItem }) {
               SAP Item Data
             </p>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px]">
+              {!!meta.itemNumber && (
+                <span>
+                  <span className="text-gray-400">Item</span>{' '}
+                  <span className="font-mono font-medium text-gray-700">
+                    {String(meta.itemNumber)}
+                  </span>
+                </span>
+              )}
               {!!meta.description && (
                 <span>
                   <span className="text-gray-400">Description</span>{' '}
