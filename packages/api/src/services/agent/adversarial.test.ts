@@ -99,11 +99,11 @@ function createMockPOService() {
     deleteItem: vi.fn().mockResolvedValue({ success: true }),
     deleteItemsBatch: vi.fn().mockResolvedValue({
       success: true,
-      data: { totalRequested: 0, totalSucceeded: 0, totalFailed: 0, results: [] },
+      data: { purchaseOrder: '0000000000', totalRequested: 0, totalSucceeded: 0, totalFailed: 0, results: [] },
     }),
     updateItemsBatch: vi.fn().mockResolvedValue({
       success: true,
-      data: { totalRequested: 1, totalSucceeded: 1, totalFailed: 0, results: [] },
+      data: { purchaseOrder: '0000000000', totalRequested: 1, totalSucceeded: 1, totalFailed: 0, results: [] },
     }),
   } as unknown as NonNullable<ExecutorDeps['poService']>;
 }
