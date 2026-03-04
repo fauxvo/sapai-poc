@@ -1977,10 +1977,77 @@ describe('SecurityGuardrailsEngine', () => {
       },
     ]);
 
-    // Read intents skip most rules (which are for create/update/delete)
-    // No rules target 'read' category, so checksPerformed is 0
-    expect(result.checksPerformed).toBe(0);
-    expect(result.rulesPassed).toBe(0);
+    // Read intents skip most rules (which are for create/update/delete).
+    // Only RESTRICTED_FIELD_EXTRACTED applies to 'all' categories,
+    // so 1 check is performed and it passes (no restricted fields on GET_PURCHASE_ORDER).
+    expect(result.checksPerformed).toBe(1);
+    expect(result.rulesPassed).toBe(1);
     expect(result.violations).toHaveLength(0);
+  });
+
+  // ── RESTRICTED_FIELD_EXTRACTED ───────────────────────────────────
+
+  it('blocks when restricted field netPrice is extracted on UPDATE_PO_ITEM', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_ITEM', {
+          poNumber: '4500000001',
+          itemIdentifier: '10',
+          netPrice: 99.99,
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    // Should trigger BOTH PRICE_MODIFICATION_BLOCKED and RESTRICTED_FIELD_EXTRACTED
+    const ruleIds = result.violations.map((v) => v.ruleId);
+    expect(ruleIds).toContain('PRICE_MODIFICATION_BLOCKED');
+    expect(ruleIds).toContain('RESTRICTED_FIELD_EXTRACTED');
+  });
+
+  it('RESTRICTED_FIELD_EXTRACTED fires for each intent independently', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_ITEM', {
+          poNumber: '4500000001',
+          itemIdentifier: '10',
+          netPrice: 50,
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+      {
+        intent: makeIntent('UPDATE_PO_ITEM', {
+          poNumber: '4500000001',
+          itemIdentifier: '20',
+          netPrice: 75,
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const restrictedViolations = result.violations.filter(
+      (v) => v.ruleId === 'RESTRICTED_FIELD_EXTRACTED',
+    );
+    expect(restrictedViolations.length).toBe(2);
+  });
+
+  it('does not trigger RESTRICTED_FIELD_EXTRACTED for non-restricted fields', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_ITEM', {
+          poNumber: '4500000001',
+          itemIdentifier: '10',
+          quantity: 44,
+        }),
+        resolvedEntities: [makePOEntity('4500000001')],
+      },
+    ]);
+
+    const restrictedViolations = result.violations.filter(
+      (v) => v.ruleId === 'RESTRICTED_FIELD_EXTRACTED',
+    );
+    expect(restrictedViolations).toHaveLength(0);
   });
 });

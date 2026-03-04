@@ -32,6 +32,8 @@ export interface FieldDefinition {
   description: string;
   sapField?: string;
   resolutionStrategy?: ResolutionStrategy;
+  /** When set, this field is blocked from modification. The string explains why. */
+  restricted?: string;
 }
 
 export interface IntentDefinition {

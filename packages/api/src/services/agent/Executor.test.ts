@@ -37,6 +37,32 @@ function createMockPOService() {
     addItem: vi.fn().mockResolvedValue({ success: true, data: {} }),
     delete: vi.fn().mockResolvedValue({ success: true, data: undefined }),
     deleteItem: vi.fn().mockResolvedValue({ success: true, data: undefined }),
+    deleteItemsBatch: vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        purchaseOrder: '4500000001',
+        totalRequested: 2,
+        totalSucceeded: 2,
+        totalFailed: 0,
+        results: [
+          { purchaseOrderItem: '20', success: true },
+          { purchaseOrderItem: '30', success: true },
+        ],
+      },
+    }),
+    updateItemsBatch: vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        purchaseOrder: '4500000001',
+        totalRequested: 2,
+        totalSucceeded: 2,
+        totalFailed: 0,
+        results: [
+          { purchaseOrderItem: '20', success: true },
+          { purchaseOrderItem: '30', success: true },
+        ],
+      },
+    }),
   } as unknown as NonNullable<ExecutorDeps['poService']>;
 }
 
@@ -658,6 +684,325 @@ describe('Executor', () => {
     expect(result.results[0].error).toContain('Invalid text type');
     expect(result.results[0].error).toContain('F99');
     expect(noteService.updateNote).not.toHaveBeenCalled();
+  });
+
+  // ── Batch Delete PO Items ─────────────────────────────────────────
+
+  it('executes BATCH_DELETE_PO_ITEMS successfully', async () => {
+    const poService = createMockPOService();
+    const auditLogger = createMockAuditLogger();
+    const executor = new Executor({ poService, auditLogger });
+
+    const plan: ExecutionPlan = {
+      planId: 'plan_batch_del1',
+      createdAt: new Date().toISOString(),
+      requiresApproval: true,
+      summary: 'Batch delete items',
+      intents: [
+        {
+          intentId: 'BATCH_DELETE_PO_ITEMS',
+          description: 'Delete Items 20, 30 from PO 4500000001',
+          apiCall: {
+            method: 'POST',
+            path: '/sap/purchase-orders/4500000001/items/batch-delete',
+            body: { items: ['20', '30'] },
+          },
+          resolvedEntities: [],
+          risks: ['This is a destructive operation'],
+        },
+      ],
+    };
+
+    const result = await executor.execute(plan);
+
+    expect(result.overallSuccess).toBe(true);
+    expect(result.results[0].success).toBe(true);
+    expect(poService.deleteItemsBatch).toHaveBeenCalledWith('4500000001', {
+      items: ['20', '30'],
+    });
+  });
+
+  it('executes BATCH_UPDATE_PO_ITEMS successfully', async () => {
+    const poService = createMockPOService();
+    const auditLogger = createMockAuditLogger();
+    const executor = new Executor({ poService, auditLogger });
+
+    const plan: ExecutionPlan = {
+      planId: 'plan_batch_upd1',
+      createdAt: new Date().toISOString(),
+      requiresApproval: true,
+      summary: 'Batch update items',
+      intents: [
+        {
+          intentId: 'BATCH_UPDATE_PO_ITEMS',
+          description: 'Update items 20, 30 on PO 4500000001',
+          apiCall: {
+            method: 'POST',
+            path: '/sap/purchase-orders/4500000001/items/batch-update',
+            body: {
+              items: [
+                { itemNumber: '20', quantity: 75 },
+                { itemNumber: '30', plant: '1710' },
+              ],
+            },
+          },
+          resolvedEntities: [],
+          risks: [],
+        },
+      ],
+    };
+
+    const result = await executor.execute(plan);
+
+    expect(result.overallSuccess).toBe(true);
+    expect(result.results[0].success).toBe(true);
+    expect(poService.updateItemsBatch).toHaveBeenCalledWith('4500000001', {
+      items: [
+        { itemNumber: '20', quantity: 75 },
+        { itemNumber: '30', plant: '1710' },
+      ],
+    });
+  });
+
+  it('handles BATCH_UPDATE_PO_ITEMS partial failure', async () => {
+    const poService = createMockPOService();
+    (
+      poService.updateItemsBatch as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
+      success: true,
+      data: {
+        purchaseOrder: '4500000001',
+        totalRequested: 2,
+        totalSucceeded: 1,
+        totalFailed: 1,
+        results: [
+          { purchaseOrderItem: '20', success: true },
+          {
+            purchaseOrderItem: '30',
+            success: false,
+            error: {
+              httpStatus: 400,
+              code: 'MEPO/003',
+              message: 'Value not allowed',
+            },
+          },
+        ],
+      },
+    });
+    const auditLogger = createMockAuditLogger();
+    const executor = new Executor({ poService, auditLogger });
+
+    const plan: ExecutionPlan = {
+      planId: 'plan_batch_upd2',
+      createdAt: new Date().toISOString(),
+      requiresApproval: true,
+      summary: 'Batch update items',
+      intents: [
+        {
+          intentId: 'BATCH_UPDATE_PO_ITEMS',
+          description: 'Update items 20, 30 on PO 4500000001',
+          apiCall: {
+            method: 'POST',
+            path: '/sap/purchase-orders/4500000001/items/batch-update',
+            body: {
+              items: [
+                { itemNumber: '20', quantity: 75 },
+                { itemNumber: '30', quantity: 0 },
+              ],
+            },
+          },
+          resolvedEntities: [],
+          risks: [],
+        },
+      ],
+    };
+
+    const result = await executor.execute(plan);
+
+    expect(result.overallSuccess).toBe(false);
+    expect(result.results[0].success).toBe(false);
+    expect(result.results[0].partialSuccess).toBe(true);
+    expect(result.results[0].error).toContain('1 of 2');
+  });
+
+  it('handles BATCH_DELETE_PO_ITEMS partial failure', async () => {
+    const poService = createMockPOService();
+    (
+      poService.deleteItemsBatch as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
+      success: true,
+      data: {
+        purchaseOrder: '4500000001',
+        totalRequested: 2,
+        totalSucceeded: 1,
+        totalFailed: 1,
+        results: [
+          { purchaseOrderItem: '20', success: true },
+          {
+            purchaseOrderItem: '30',
+            success: false,
+            error: {
+              httpStatus: 400,
+              code: 'MEPO/005',
+              message: 'Quantity already received',
+            },
+          },
+        ],
+      },
+    });
+    const auditLogger = createMockAuditLogger();
+    const executor = new Executor({ poService, auditLogger });
+
+    const plan: ExecutionPlan = {
+      planId: 'plan_batch_del2',
+      createdAt: new Date().toISOString(),
+      requiresApproval: true,
+      summary: 'Batch delete items',
+      intents: [
+        {
+          intentId: 'BATCH_DELETE_PO_ITEMS',
+          description: 'Delete Items 20, 30 from PO 4500000001',
+          apiCall: {
+            method: 'POST',
+            path: '/sap/purchase-orders/4500000001/items/batch-delete',
+            body: { items: ['20', '30'] },
+          },
+          resolvedEntities: [],
+          risks: ['This is a destructive operation'],
+        },
+      ],
+    };
+
+    const result = await executor.execute(plan);
+
+    expect(result.overallSuccess).toBe(false);
+    expect(result.results[0].success).toBe(false);
+    expect(result.results[0].partialSuccess).toBe(true);
+    expect(result.results[0].error).toContain('1 of 2');
+  });
+
+  // ── Field Whitelist Enforcement ──────────────────────────────────
+
+  it('strips unauthorized fields from UPDATE_PO_ITEM body', async () => {
+    const poService = createMockPOService();
+    const auditLogger = createMockAuditLogger();
+    const executor = new Executor({ poService, auditLogger });
+
+    const plan: ExecutionPlan = {
+      planId: 'plan_wl1',
+      createdAt: new Date().toISOString(),
+      requiresApproval: true,
+      summary: 'Update item with injected netPrice',
+      intents: [
+        {
+          intentId: 'UPDATE_PO_ITEM',
+          description: 'Update quantity',
+          apiCall: {
+            method: 'PATCH',
+            path: '/sap/purchase-orders/4500000001/items/00010',
+            body: { quantity: 44, netPrice: 99.99 },
+          },
+          resolvedEntities: [],
+          risks: [],
+        },
+      ],
+    };
+
+    const result = await executor.execute(plan);
+
+    expect(result.overallSuccess).toBe(true);
+    // netPrice should have been stripped before calling the service
+    expect(poService.updateItem).toHaveBeenCalledWith('4500000001', '00010', {
+      quantity: 44,
+    });
+    // Should have logged a security audit event
+    const auditCalls = (auditLogger.log as ReturnType<typeof vi.fn>).mock.calls;
+    const securityLog = auditCalls.find(
+      (c: unknown[]) =>
+        (c[0] as Record<string, unknown>).input &&
+        ((c[0] as Record<string, Record<string, unknown>>).input as Record<string, unknown>)
+          .securityEvent === 'FIELD_WHITELIST_STRIPPED',
+    );
+    expect(securityLog).toBeDefined();
+  });
+
+  it('strips netPrice from batch update items array', async () => {
+    const poService = createMockPOService();
+    const auditLogger = createMockAuditLogger();
+    const executor = new Executor({ poService, auditLogger });
+
+    const plan: ExecutionPlan = {
+      planId: 'plan_wl2',
+      createdAt: new Date().toISOString(),
+      requiresApproval: true,
+      summary: 'Batch update with injected netPrice',
+      intents: [
+        {
+          intentId: 'BATCH_UPDATE_PO_ITEMS',
+          description: 'Update items',
+          apiCall: {
+            method: 'POST',
+            path: '/sap/purchase-orders/4500000001/items/batch-update',
+            body: {
+              items: [
+                { itemNumber: '20', quantity: 75, netPrice: 50 },
+                { itemNumber: '30', quantity: 20 },
+              ],
+            },
+          },
+          resolvedEntities: [],
+          risks: [],
+        },
+      ],
+    };
+
+    const result = await executor.execute(plan);
+
+    expect(result.overallSuccess).toBe(true);
+    expect(poService.updateItemsBatch).toHaveBeenCalledWith('4500000001', {
+      items: [
+        { itemNumber: '20', quantity: 75 },
+        { itemNumber: '30', quantity: 20 },
+      ],
+    });
+  });
+
+  it('strips unknown field names from UPDATE_PO_ITEM body', async () => {
+    const poService = createMockPOService();
+    const auditLogger = createMockAuditLogger();
+    const executor = new Executor({ poService, auditLogger });
+
+    const plan: ExecutionPlan = {
+      planId: 'plan_wl3',
+      createdAt: new Date().toISOString(),
+      requiresApproval: true,
+      summary: 'Update with unknown fields',
+      intents: [
+        {
+          intentId: 'UPDATE_PO_ITEM',
+          description: 'Update quantity',
+          apiCall: {
+            method: 'PATCH',
+            path: '/sap/purchase-orders/4500000001/items/00010',
+            body: {
+              quantity: 44,
+              price: 10,
+              unitPrice: 10,
+              NetPriceAmount: 10,
+            },
+          },
+          resolvedEntities: [],
+          risks: [],
+        },
+      ],
+    };
+
+    const result = await executor.execute(plan);
+
+    expect(result.overallSuccess).toBe(true);
+    expect(poService.updateItem).toHaveBeenCalledWith('4500000001', '00010', {
+      quantity: 44,
+    });
   });
 
   it('rejects invalid language code', async () => {

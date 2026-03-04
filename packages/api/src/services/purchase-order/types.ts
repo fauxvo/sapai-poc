@@ -47,8 +47,7 @@ export const UpdatePOHeaderInputSchema = z.object({
 });
 
 export const UpdatePOItemInputSchema = z.object({
-  quantity: z.number().positive().optional(),
-  netPrice: z.number().nonnegative().optional(),
+  quantity: z.number().nonnegative().optional(),
   plant: z.string().optional(),
   description: z.string().optional(),
 });
@@ -74,3 +73,67 @@ export type CreatePurchaseOrderInput = z.infer<
 export type UpdatePOHeaderInput = z.infer<typeof UpdatePOHeaderInputSchema>;
 export type UpdatePOItemInput = z.infer<typeof UpdatePOItemInputSchema>;
 export type PurchaseOrderFilters = z.infer<typeof PurchaseOrderFiltersSchema>;
+
+export const BatchDeleteItemsInputSchema = z.object({
+  items: z.array(z.string().min(1)).min(1).max(100),
+});
+
+export const BatchDeleteItemResultSchema = z.object({
+  purchaseOrderItem: z.string(),
+  success: z.boolean(),
+  error: z
+    .object({
+      httpStatus: z.number(),
+      code: z.string(),
+      message: z.string(),
+    })
+    .optional(),
+});
+
+export const BatchDeleteResultSchema = z.object({
+  purchaseOrder: z.string(),
+  totalRequested: z.number(),
+  totalSucceeded: z.number(),
+  totalFailed: z.number(),
+  results: z.array(BatchDeleteItemResultSchema),
+});
+
+export type BatchDeleteItemsInput = z.infer<typeof BatchDeleteItemsInputSchema>;
+export type BatchDeleteItemResult = z.infer<typeof BatchDeleteItemResultSchema>;
+export type BatchDeleteResult = z.infer<typeof BatchDeleteResultSchema>;
+
+export const BatchUpdateItemInputSchema = z.object({
+  itemNumber: z.string().min(1),
+  quantity: z.number().nonnegative().optional(),
+  plant: z.string().optional(),
+  description: z.string().optional(),
+});
+
+export const BatchUpdateItemsInputSchema = z.object({
+  items: z.array(BatchUpdateItemInputSchema).min(1).max(100),
+});
+
+export const BatchUpdateItemResultSchema = z.object({
+  purchaseOrderItem: z.string(),
+  success: z.boolean(),
+  error: z
+    .object({
+      httpStatus: z.number(),
+      code: z.string(),
+      message: z.string(),
+    })
+    .optional(),
+});
+
+export const BatchUpdateResultSchema = z.object({
+  purchaseOrder: z.string(),
+  totalRequested: z.number(),
+  totalSucceeded: z.number(),
+  totalFailed: z.number(),
+  results: z.array(BatchUpdateItemResultSchema),
+});
+
+export type BatchUpdateItemInput = z.infer<typeof BatchUpdateItemInputSchema>;
+export type BatchUpdateItemsInput = z.infer<typeof BatchUpdateItemsInputSchema>;
+export type BatchUpdateItemResult = z.infer<typeof BatchUpdateItemResultSchema>;
+export type BatchUpdateResult = z.infer<typeof BatchUpdateResultSchema>;

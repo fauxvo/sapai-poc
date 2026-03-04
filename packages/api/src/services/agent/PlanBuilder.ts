@@ -61,7 +61,8 @@ export class PlanBuilder {
         ]) {
           if (
             definition.apiEndpoint.pathParams.includes(field.name) ||
-            field.name === 'itemIdentifier'
+            field.name === 'itemIdentifier' ||
+            field.restricted
           ) {
             continue;
           }
@@ -110,16 +111,151 @@ export class PlanBuilder {
       });
     }
 
+    // Consolidate: merge same-PO batch-eligible actions into single calls
+    const afterDeletes = this.consolidateDeleteItems(actions);
+    const consolidated = this.consolidateUpdateItems(afterDeletes);
+
     const planId = `plan_${crypto.randomUUID().slice(0, 8)}`;
-    const summary = actions.map((a) => a.description).join('; ');
+    const summary = consolidated.map((a) => a.description).join('; ');
 
     return {
       planId,
       createdAt: new Date().toISOString(),
-      intents: actions,
+      intents: consolidated,
       requiresApproval,
       summary,
     };
+  }
+
+  /**
+   * Merges multiple DELETE_PO_ITEM actions targeting the same PO into a
+   * single BATCH_DELETE_PO_ITEMS action that uses the batch-delete endpoint.
+   * Single-item deletes are left as-is.
+   */
+  private consolidateDeleteItems(actions: PlannedAction[]): PlannedAction[] {
+    // Group DELETE_PO_ITEM actions by PO number
+    const deleteGroups = new Map<string, PlannedAction[]>();
+    const result: PlannedAction[] = [];
+
+    for (const action of actions) {
+      if (action.intentId === 'DELETE_PO_ITEM') {
+        const poMatch = action.apiCall.path.match(
+          /\/purchase-orders\/(\d+)/,
+        );
+        const poNumber = poMatch?.[1];
+        if (poNumber) {
+          const group = deleteGroups.get(poNumber) ?? [];
+          group.push(action);
+          deleteGroups.set(poNumber, group);
+          continue;
+        }
+      }
+      result.push(action);
+    }
+
+    // Merge groups of ≥2 into batch actions; keep singles as-is
+    for (const [poNumber, group] of deleteGroups) {
+      if (group.length === 1) {
+        result.push(group[0]);
+        continue;
+      }
+
+      const itemIds: string[] = [];
+      const allEntities: ResolvedEntity[] = [];
+      const itemLabels: string[] = [];
+
+      for (const action of group) {
+        const itemMatch = action.apiCall.path.match(/\/items\/(\d+)/);
+        if (itemMatch) itemIds.push(itemMatch[1]);
+        allEntities.push(...action.resolvedEntities);
+
+        const itemEntity = action.resolvedEntities.find(
+          (e) => e.entityType === 'purchaseOrderItem',
+        );
+        itemLabels.push(
+          itemEntity?.resolvedLabel ?? `Item ${itemMatch?.[1] ?? '?'}`,
+        );
+      }
+
+      result.push({
+        intentId: 'BATCH_DELETE_PO_ITEMS',
+        description: `Delete ${itemLabels.join(', ')} from PO ${poNumber}`,
+        apiCall: {
+          method: 'POST',
+          path: `/sap/purchase-orders/${poNumber}/items/batch-delete`,
+          body: { items: itemIds },
+        },
+        resolvedEntities: allEntities,
+        risks: ['This is a destructive operation'],
+      });
+    }
+
+    return result;
+  }
+
+  /**
+   * Merges multiple UPDATE_PO_ITEM actions targeting the same PO into a
+   * single BATCH_UPDATE_PO_ITEMS action. Only consolidates item-level field
+   * updates — actions that include deliveryDate are left as standalone
+   * (delivery date lives on the schedule line and needs separate handling).
+   */
+  private consolidateUpdateItems(actions: PlannedAction[]): PlannedAction[] {
+    const updateGroups = new Map<string, PlannedAction[]>();
+    const result: PlannedAction[] = [];
+
+    for (const action of actions) {
+      if (
+        action.intentId === 'UPDATE_PO_ITEM' &&
+        !action.apiCall.body?.deliveryDate
+      ) {
+        const poMatch = action.apiCall.path.match(
+          /\/purchase-orders\/(\d+)/,
+        );
+        const poNumber = poMatch?.[1];
+        if (poNumber) {
+          const group = updateGroups.get(poNumber) ?? [];
+          group.push(action);
+          updateGroups.set(poNumber, group);
+          continue;
+        }
+      }
+      result.push(action);
+    }
+
+    for (const [poNumber, group] of updateGroups) {
+      if (group.length === 1) {
+        result.push(group[0]);
+        continue;
+      }
+
+      const items: Array<Record<string, unknown>> = [];
+      const allEntities: ResolvedEntity[] = [];
+      const itemDescriptions: string[] = [];
+
+      for (const action of group) {
+        const itemMatch = action.apiCall.path.match(/\/items\/(\d+)/);
+        const itemNumber = itemMatch?.[1];
+        if (itemNumber && action.apiCall.body) {
+          items.push({ itemNumber, ...action.apiCall.body });
+        }
+        allEntities.push(...action.resolvedEntities);
+        itemDescriptions.push(action.description);
+      }
+
+      result.push({
+        intentId: 'BATCH_UPDATE_PO_ITEMS',
+        description: itemDescriptions.join('; '),
+        apiCall: {
+          method: 'POST',
+          path: `/sap/purchase-orders/${poNumber}/items/batch-update`,
+          body: { items },
+        },
+        resolvedEntities: allEntities,
+        risks: [],
+      });
+    }
+
+    return result;
   }
 
   private buildDescription(
