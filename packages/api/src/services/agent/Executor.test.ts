@@ -967,6 +967,47 @@ describe('Executor', () => {
     });
   });
 
+  it('strips injected fields from BATCH_DELETE_PO_ITEMS body', async () => {
+    const poService = createMockPOService();
+    const auditLogger = createMockAuditLogger();
+    const executor = new Executor({ poService, auditLogger });
+
+    const plan: ExecutionPlan = {
+      planId: 'plan_wl_bd',
+      createdAt: new Date().toISOString(),
+      requiresApproval: true,
+      summary: 'Batch delete with injected field',
+      intents: [
+        {
+          intentId: 'BATCH_DELETE_PO_ITEMS',
+          description: 'Delete items',
+          apiCall: {
+            method: 'POST',
+            path: '/sap/purchase-orders/4500000001/items/batch-delete',
+            body: { items: ['10', '20'], malicious: true },
+          },
+          resolvedEntities: [],
+          risks: [],
+        },
+      ],
+    };
+
+    const result = await executor.execute(plan);
+
+    expect(result.overallSuccess).toBe(true);
+    expect(poService.deleteItemsBatch).toHaveBeenCalledWith('4500000001', {
+      items: ['10', '20'],
+    });
+    // Audit logger should record the stripped field
+    const logMock = auditLogger.log as ReturnType<typeof vi.fn>;
+    const securityLog = logMock.mock.calls.find(
+      (c: unknown[]) =>
+        (c[0] as Record<string, Record<string, unknown>>).input
+          ?.securityEvent === 'FIELD_WHITELIST_STRIPPED',
+    );
+    expect(securityLog).toBeDefined();
+  });
+
   it('does not mutate the original plan object when stripping fields', async () => {
     const poService = createMockPOService();
     const auditLogger = createMockAuditLogger();

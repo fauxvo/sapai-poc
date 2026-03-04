@@ -71,6 +71,9 @@ const WRITABLE_FIELDS: Record<string, Set<string>> = {
   BATCH_UPDATE_PO_ITEMS: new Set([
     'items', // array field — individual item fields are validated below
   ]),
+  BATCH_DELETE_PO_ITEMS: new Set([
+    'items', // array of item number strings
+  ]),
 };
 
 /**
@@ -146,7 +149,11 @@ export class Executor {
         // copy the apiCall, shallow-copy the body, and shallow-copy each
         // batch item since enforceWhitelist deletes keys in-place.
         const bodyCopy: Record<string, unknown> = { ...action.apiCall.body };
-        if (Array.isArray(bodyCopy.items)) {
+        if (
+          Array.isArray(bodyCopy.items) &&
+          bodyCopy.items.length > 0 &&
+          typeof bodyCopy.items[0] === 'object'
+        ) {
           bodyCopy.items = (bodyCopy.items as Record<string, unknown>[]).map(
             (i) => ({ ...i }),
           );
