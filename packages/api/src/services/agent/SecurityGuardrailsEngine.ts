@@ -951,25 +951,47 @@ const guardrails: SecurityGuardrail[] = [
     id: 'INVALID_INCOTERMS_VERSION',
     name: 'Invalid Incoterms Version',
     description:
-      'Blocks when incotermsVersion is not a recognized version',
+      'Blocks when incotermsVersion is not recognized or mismatches the classification code',
     severity: 'block',
     appliesTo: ['update', 'create'],
     evaluate(ctx) {
       const version = ctx.intent.extractedFields.incotermsVersion;
       if (version === undefined || version === null) return null;
 
-      if (VALID_INCOTERMS_VERSIONS.includes(String(version))) return null;
+      if (!VALID_INCOTERMS_VERSIONS.includes(String(version))) {
+        return {
+          ruleId: 'INVALID_INCOTERMS_VERSION',
+          ruleName: 'Invalid Incoterms Version',
+          severity: 'block',
+          intentId: ctx.intent.intentId,
+          field: 'incotermsVersion',
+          message: `"${version}" is not a recognized Incoterms version.`,
+          currentValue: String(version),
+          suggestedFix: `Use one of: ${VALID_INCOTERMS_VERSIONS.join(', ')}`,
+        };
+      }
 
-      return {
-        ruleId: 'INVALID_INCOTERMS_VERSION',
-        ruleName: 'Invalid Incoterms Version',
-        severity: 'block',
-        intentId: ctx.intent.intentId,
-        field: 'incotermsVersion',
-        message: `"${version}" is not a recognized Incoterms version.`,
-        currentValue: String(version),
-        suggestedFix: `Use one of: ${VALID_INCOTERMS_VERSIONS.join(', ')}`,
-      };
+      const incotermsCode =
+        ctx.intent.extractedFields.incotermsClassification;
+      if (incotermsCode !== undefined && incotermsCode !== null) {
+        const entry = INCOTERMS.find(
+          (t) => t.key === String(incotermsCode),
+        );
+        if (entry && entry.version !== String(version)) {
+          return {
+            ruleId: 'INVALID_INCOTERMS_VERSION',
+            ruleName: 'Invalid Incoterms Version',
+            severity: 'block',
+            intentId: ctx.intent.intentId,
+            field: 'incotermsVersion',
+            message: `Incoterms code "${incotermsCode}" belongs to version ${entry.version}, but version "${version}" was specified.`,
+            currentValue: String(version),
+            suggestedFix: `Use version "${entry.version}" with code "${incotermsCode}", or choose a code valid for version ${version}.`,
+          };
+        }
+      }
+
+      return null;
     },
   },
 

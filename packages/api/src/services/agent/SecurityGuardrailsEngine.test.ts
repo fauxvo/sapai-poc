@@ -1572,6 +1572,66 @@ describe('SecurityGuardrailsEngine', () => {
     ).toBe(false);
   });
 
+  it('blocks when incotermsVersion mismatches classification code', () => {
+    const validIncoterm: ResolvedEntity = {
+      originalValue: 'DAF',
+      resolvedValue: 'DAF',
+      resolvedLabel: 'DAF — Delivered at Frontier',
+      confidence: 'exact',
+      matchType: 'exact_key',
+      entityType: 'incoterm',
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'DAF',
+          incotermsVersion: '2020',
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), validIncoterm],
+      },
+    ]);
+
+    expect(result.passed).toBe(false);
+    const block = result.violations.find(
+      (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+    );
+    expect(block).toBeDefined();
+    expect(block!.severity).toBe('block');
+    expect(block!.message).toContain('DAF');
+    expect(block!.message).toContain('2010');
+    expect(block!.message).toContain('2020');
+  });
+
+  it('passes when incotermsVersion matches classification code', () => {
+    const validIncoterm: ResolvedEntity = {
+      originalValue: 'FOB',
+      resolvedValue: 'FOB',
+      resolvedLabel: 'FOB — Free on Board',
+      confidence: 'exact',
+      matchType: 'exact_key',
+      entityType: 'incoterm',
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsClassification: 'FOB',
+          incotermsVersion: '2020',
+        }),
+        resolvedEntities: [makePOEntity('4500000001'), validIncoterm],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+      ),
+    ).toBe(false);
+  });
+
   // -----------------------------------------------------------------------
   // INVALID_INCOTERMS_LOCATION1
   // -----------------------------------------------------------------------
