@@ -1015,7 +1015,9 @@ const guardrails: SecurityGuardrail[] = [
       }
 
       const incotermsCode =
-        intentCode ?? ctx.poHeader?.incotermsClassification;
+        intentCode !== undefined
+          ? intentCode
+          : ctx.poHeader?.incotermsClassification;
       if (incotermsCode !== undefined && incotermsCode !== null) {
         const validVersionsForCode = INCOTERMS_CODE_VERSIONS.get(
           String(incotermsCode),

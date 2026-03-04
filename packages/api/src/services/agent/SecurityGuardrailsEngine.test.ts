@@ -1738,6 +1738,30 @@ describe('SecurityGuardrailsEngine', () => {
     ).toBe(false);
   });
 
+  it('passes when classification is cleared (null) alongside version update', () => {
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          incotermsVersion: '2020',
+          incotermsClassification: null,
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001', {
+            incotermsVersion: '2010',
+            incotermsClassification: 'DAF',
+          }),
+        ],
+      },
+    ]);
+
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_INCOTERMS_VERSION',
+      ),
+    ).toBe(false);
+  });
+
   it('blocks version-exclusive code with wrong version (DPU + 2010)', () => {
     const validIncoterm: ResolvedEntity = {
       originalValue: 'DPU',
