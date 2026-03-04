@@ -5,6 +5,15 @@ import { StatusBadge, formatDuration } from './run-utils';
 import { ConfirmModal } from '../../../components/ConfirmModal';
 import type { PipelineRun, RunMode } from '../types';
 
+/** Strip outer double quotes added by spreadsheet CSV export. */
+function stripQuotes(s: string): string {
+  const t = s.trim();
+  if (t.length >= 2 && t[0] === '"' && t[t.length - 1] === '"') {
+    return t.slice(1, -1).trim();
+  }
+  return t;
+}
+
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleString([], {
     month: 'short',
@@ -25,8 +34,9 @@ export function RunList() {
   const [deleteTarget, setDeleteTarget] = useState<PipelineRun | null>(null);
 
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const pasted = e.clipboardData.getData('text/plain');
-    if (!pasted) return;
+    const raw = e.clipboardData.getData('text/plain');
+    if (!raw) return;
+    const pasted = stripQuotes(raw);
 
     // Detect email format: require Subject: within the first 10 lines
     // (the header block) to avoid false positives on body text like
@@ -94,6 +104,68 @@ export function RunList() {
         setInput(body);
       }
       return;
+    }
+
+    // Detect spreadsheet row paste (tab-separated columns)
+    const columns = pasted.split('\t');
+    if (columns.length >= 2) {
+      const cleaned = columns
+        .map(stripQuotes)
+        .filter((c) => c.length > 0);
+      if (cleaned.length >= 2) {
+        e.preventDefault();
+
+        // Subject: shortest column containing a PO number
+        const poPattern = /\b\d{10}\b|\bPO\s*\d{7,10}\b/i;
+        let subjectIdx = -1;
+        for (let i = 0; i < cleaned.length; i++) {
+          if (
+            poPattern.test(cleaned[i]) &&
+            cleaned[i].length < 200
+          ) {
+            if (
+              subjectIdx === -1 ||
+              cleaned[i].length < cleaned[subjectIdx].length
+            ) {
+              subjectIdx = i;
+            }
+          }
+        }
+
+        // Body: longest column that isn't the subject
+        let bodyIdx = -1;
+        let maxLen = 0;
+        for (let i = 0; i < cleaned.length; i++) {
+          if (i !== subjectIdx && cleaned[i].length > maxLen) {
+            maxLen = cleaned[i].length;
+            bodyIdx = i;
+          }
+        }
+
+        if (bodyIdx !== -1) {
+          if (!name.trim() && subjectIdx !== -1) {
+            setName(cleaned[subjectIdx]);
+          }
+          // Fall back to first short column for name if no PO pattern
+          if (!name.trim() && subjectIdx === -1) {
+            const shortCol = cleaned.find(
+              (c, i) => i !== bodyIdx && c.length < 200,
+            );
+            if (shortCol) setName(shortCol);
+          }
+          if (input.trim()) {
+            const { selectionStart, selectionEnd } = e.currentTarget;
+            setInput(
+              input.slice(0, selectionStart) +
+                cleaned[bodyIdx] +
+                input.slice(selectionEnd),
+            );
+          } else {
+            setInput(cleaned[bodyIdx]);
+          }
+          return;
+        }
+      }
     }
 
     // Non-email paste: trim trailing newlines if present

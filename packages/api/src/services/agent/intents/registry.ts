@@ -231,6 +231,12 @@ export const intentRegistry: IntentDefinition[] = [
         type: 'number',
         description: 'New order quantity',
       },
+      {
+        name: 'netPrice',
+        type: 'number',
+        description: 'Net price per unit',
+        restricted: 'Prices are negotiated contract terms',
+      },
       { name: 'plant', type: 'string', description: 'Plant code' },
       {
         name: 'description',

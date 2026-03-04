@@ -8,6 +8,13 @@ import {
   UpdatePOHeaderInputSchema,
   UpdatePOItemInputSchema,
   PurchaseOrderFiltersSchema,
+  BatchDeleteItemsInputSchema,
+  BatchDeleteItemResultSchema,
+  BatchDeleteResultSchema,
+  BatchUpdateItemInputSchema,
+  BatchUpdateItemsInputSchema,
+  BatchUpdateItemResultSchema,
+  BatchUpdateResultSchema,
 } from '../../services/purchase-order/types.js';
 import {
   sapErrorResponses,
@@ -91,6 +98,28 @@ const UpdateHeaderInputSchema = UpdatePOHeaderInputSchema.openapi(
 const UpdateItemInputSchema = UpdatePOItemInputSchema.openapi(
   'UpdatePurchaseOrderItemInput',
 );
+const BatchDeleteInputSchema = BatchDeleteItemsInputSchema.openapi(
+  'BatchDeletePurchaseOrderItemsInput',
+);
+const BatchDeleteItemResultOpenApiSchema =
+  BatchDeleteItemResultSchema.openapi('BatchDeleteItemResult');
+const BatchDeleteResultOpenApiSchema = BatchDeleteResultSchema
+  .extend({
+    results: z.array(BatchDeleteItemResultOpenApiSchema),
+  })
+  .openapi('BatchDeleteResult');
+const BatchUpdateInputSchema = BatchUpdateItemsInputSchema
+  .extend({
+    items: z.array(BatchUpdateItemInputSchema.openapi('BatchUpdateItemInput')),
+  })
+  .openapi('BatchUpdatePurchaseOrderItemsInput');
+const BatchUpdateItemResultOpenApiSchema =
+  BatchUpdateItemResultSchema.openapi('BatchUpdateItemResult');
+const BatchUpdateResultOpenApiSchema = BatchUpdateResultSchema
+  .extend({
+    results: z.array(BatchUpdateItemResultOpenApiSchema),
+  })
+  .openapi('BatchUpdateResult');
 
 // --- Routes ---
 
@@ -246,6 +275,12 @@ const updateItemRoute = createRoute({
   path: '/purchase-orders/{id}/items/{itemId}',
   tags: ['Purchase Orders'],
   summary: 'Update purchase order item',
+  description:
+    'Updates item-level fields on a PO line item. ' +
+    'Quantity accepts 0 but SAP behaviour varies by document type — ' +
+    'some treat zero-quantity as a soft-deletion signal. ' +
+    'The agent layer warns via the ZERO_QUANTITY guardrail, but direct ' +
+    'REST callers should verify the intended effect before sending 0.',
   request: {
     params: z.object({
       id: z.string().min(1),
@@ -282,10 +317,84 @@ const deleteItemRoute = createRoute({
   },
 });
 
+const batchDeleteItemsRoute = createRoute({
+  method: 'post',
+  path: '/purchase-orders/{id}/items/batch-delete',
+  tags: ['Purchase Orders'],
+  summary: 'Batch delete purchase order items',
+  description:
+    'Deletes multiple PO line items in a single OData $batch request. ' +
+    'Each item is sent in its own changeset for partial-success semantics. ' +
+    'Returns HTTP 200 with per-item results even when some or all items ' +
+    'fail — callers must inspect totalFailed and individual results ' +
+    'rather than relying on the HTTP status code alone.',
+  request: {
+    params: z.object({ id: z.string().min(1) }),
+    body: jsonContent(BatchDeleteInputSchema, 'Item numbers to delete'),
+  },
+  responses: {
+    [HttpStatusCodes.OK]: jsonContent(
+      z.object({
+        success: z.literal(true),
+        data: BatchDeleteResultOpenApiSchema,
+      }),
+      'Batch delete results (per-item status)',
+    ),
+    ...sapErrorResponses,
+  },
+});
+
+const batchUpdateItemsRoute = createRoute({
+  method: 'post',
+  path: '/purchase-orders/{id}/items/batch-update',
+  tags: ['Purchase Orders'],
+  summary: 'Batch update purchase order items',
+  description:
+    'Updates multiple PO line items in a single OData $batch request. ' +
+    'Supports item-level fields only (quantity, plant, description). ' +
+    'Price changes are not allowed — prices are negotiated contract terms. ' +
+    'Quantity accepts 0 but SAP behaviour varies by document type — ' +
+    'some treat zero-quantity as a soft-deletion signal (see updateItem). ' +
+    'Each item is sent in its own changeset for partial-success semantics. ' +
+    'Returns HTTP 200 with per-item results even when some or all items ' +
+    'fail — callers must inspect totalFailed and individual results ' +
+    'rather than relying on the HTTP status code alone.',
+  request: {
+    params: z.object({ id: z.string().min(1) }),
+    body: jsonContent(BatchUpdateInputSchema, 'Items with fields to update'),
+  },
+  responses: {
+    [HttpStatusCodes.OK]: jsonContent(
+      z.object({
+        success: z.literal(true),
+        data: BatchUpdateResultOpenApiSchema,
+      }),
+      'Batch update results (per-item status)',
+    ),
+    ...sapErrorResponses,
+  },
+});
+
 // --- Helpers ---
 
 type PO = z.infer<typeof PurchaseOrderSchema>;
 type POItem = z.infer<typeof PurchaseOrderItemSchema>;
+
+/** Return a validation error object if the list contains duplicate values. */
+function findDuplicates(values: string[]) {
+  // Strip leading zeros so '10' and '00010' are treated as the same item
+  const normalized = values.map((v) => v.replace(/^0+/, '') || '0');
+  const unique = new Set(normalized);
+  if (unique.size !== normalized.length) {
+    return {
+      httpStatus: 400 as const,
+      code: 'VALIDATION',
+      message: 'Duplicate item numbers in request',
+      details: [] as { code: string; message: string; severity: string }[],
+    };
+  }
+  return null;
+}
 
 // --- App ---
 
@@ -407,6 +516,42 @@ app.openapi(deleteItemRoute, async (c) => {
     return c.json(errJson(result.error), mapSapStatus(result.error));
   }
   return c.json({ success: true as const }, HttpStatusCodes.OK);
+});
+
+app.openapi(batchDeleteItemsRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const { items } = c.req.valid('json');
+
+  const dupErr = findDuplicates(items);
+  if (dupErr) return c.json(errJson(dupErr), HttpStatusCodes.BAD_REQUEST);
+
+  const result = await service.deleteItemsBatch(id, { items });
+  if (!result.success) {
+    return c.json(errJson(result.error), mapSapStatus(result.error));
+  }
+  return c.json(
+    { success: true as const, data: result.data },
+    HttpStatusCodes.OK,
+  );
+});
+
+app.openapi(batchUpdateItemsRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const { items } = c.req.valid('json');
+
+  const dupErr = findDuplicates(
+    items.map((i) => i.itemNumber),
+  );
+  if (dupErr) return c.json(errJson(dupErr), HttpStatusCodes.BAD_REQUEST);
+
+  const result = await service.updateItemsBatch(id, { items });
+  if (!result.success) {
+    return c.json(errJson(result.error), mapSapStatus(result.error));
+  }
+  return c.json(
+    { success: true as const, data: result.data },
+    HttpStatusCodes.OK,
+  );
 });
 
 export { app as purchaseOrderApp };

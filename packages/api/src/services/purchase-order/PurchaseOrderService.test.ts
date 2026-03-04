@@ -6,6 +6,18 @@ import type {
   PurchaseOrderFilters,
 } from './types.js';
 
+// Mock batch/changeset before importing
+const mockBatchExecute = vi.fn();
+const mockBatch = vi.fn().mockReturnValue({ execute: mockBatchExecute });
+const mockChangeset = vi.fn().mockImplementation((...args: unknown[]) => ({
+  _requests: args,
+}));
+
+vi.mock('../../generated/purchase-order-service/BatchRequest.js', () => ({
+  batch: (...args: unknown[]) => mockBatch(...args),
+  changeset: (...args: unknown[]) => mockChangeset(...args),
+}));
+
 // Mock the generated service before importing
 const mockGetByKey = vi.fn();
 const mockGetAll = vi.fn();
@@ -283,7 +295,7 @@ describe('PurchaseOrderService', () => {
       const filterMock = vi.fn().mockReturnValue({
         execute: vi.fn().mockResolvedValue(mockItems),
       });
-      mockGetAll.mockReturnValue({ filter: filterMock });
+      mockGetAll.mockReturnValue({ select: vi.fn().mockReturnValue({ filter: filterMock }), filter: filterMock });
 
       const result = await service.getItems('4500000001');
 
@@ -299,7 +311,7 @@ describe('PurchaseOrderService', () => {
       const filterMock = vi.fn().mockReturnValue({
         execute: vi.fn().mockResolvedValue([]),
       });
-      mockGetAll.mockReturnValue({ filter: filterMock });
+      mockGetAll.mockReturnValue({ select: vi.fn().mockReturnValue({ filter: filterMock }), filter: filterMock });
       // PO existence check fails with 404
       const sapError = new Error('Not found');
       (sapError as unknown as Record<string, unknown>).response = {
@@ -504,6 +516,295 @@ describe('PurchaseOrderService', () => {
       expect(result.success).toBe(true);
       if (!result.success) return;
       expect(result.data).toEqual(mockItem);
+    });
+  });
+
+  describe('deleteItemsBatch', () => {
+    const makeSuccessResponse = () => ({
+      isSuccess: () => true,
+      isError: () => false,
+      isReadResponse: () => false,
+      isWriteResponses: () => true,
+      responses: [{ httpCode: 204, responseType: 'WriteResponse' }],
+    });
+
+    const makeErrorResponse = (
+      httpCode: number,
+      code: string,
+      message: string,
+    ) => ({
+      isSuccess: () => false,
+      isError: () => true,
+      isReadResponse: () => false,
+      isWriteResponses: () => false,
+      responseType: 'ErrorResponse',
+      httpCode,
+      body: { error: { code, message: { value: message } } },
+    });
+
+    beforeEach(() => {
+      mockBatch.mockClear();
+      mockBatchExecute.mockClear();
+      mockChangeset.mockClear();
+    });
+
+    it('returns all succeeded when every item deletes successfully', async () => {
+      mockBatchExecute.mockResolvedValue([
+        makeSuccessResponse(),
+        makeSuccessResponse(),
+      ]);
+
+      const result = await service.deleteItemsBatch('4500000001', {
+        items: ['10', '20'],
+      });
+
+      expect(result.success).toBe(true);
+      if (!result.success) return;
+      expect(result.data.totalRequested).toBe(2);
+      expect(result.data.totalSucceeded).toBe(2);
+      expect(result.data.totalFailed).toBe(0);
+      expect(result.data.results).toEqual([
+        { purchaseOrderItem: '10', success: true },
+        { purchaseOrderItem: '20', success: true },
+      ]);
+      expect(mockChangeset).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns partial success when one item fails', async () => {
+      mockBatchExecute.mockResolvedValue([
+        makeSuccessResponse(),
+        makeErrorResponse(400, 'MEPO/005', 'Quantity already received'),
+      ]);
+
+      const result = await service.deleteItemsBatch('4500000001', {
+        items: ['10', '20'],
+      });
+
+      expect(result.success).toBe(true);
+      if (!result.success) return;
+      expect(result.data.totalSucceeded).toBe(1);
+      expect(result.data.totalFailed).toBe(1);
+      expect(result.data.results[0]).toEqual({
+        purchaseOrderItem: '10',
+        success: true,
+      });
+      expect(result.data.results[1]).toEqual({
+        purchaseOrderItem: '20',
+        success: false,
+        error: {
+          httpStatus: 400,
+          code: 'MEPO/005',
+          message: 'Quantity already received',
+        },
+      });
+    });
+
+    it('returns all failed with outer success true', async () => {
+      mockBatchExecute.mockResolvedValue([
+        makeErrorResponse(404, 'SY/530', 'Item 10 not found'),
+        makeErrorResponse(404, 'SY/530', 'Item 20 not found'),
+      ]);
+
+      const result = await service.deleteItemsBatch('4500000001', {
+        items: ['10', '20'],
+      });
+
+      expect(result.success).toBe(true);
+      if (!result.success) return;
+      expect(result.data.totalSucceeded).toBe(0);
+      expect(result.data.totalFailed).toBe(2);
+      expect(result.data.results.every((r) => !r.success)).toBe(true);
+    });
+
+    it('returns outer failure when batch request throws', async () => {
+      const networkError = new Error('Network error');
+      mockBatchExecute.mockRejectedValue(networkError);
+
+      const result = await service.deleteItemsBatch('4500000001', {
+        items: ['10'],
+      });
+
+      expect(result.success).toBe(false);
+      if (result.success) return;
+      expect(result.error).toBeDefined();
+      expect(result.error.message).toContain('Network error');
+    });
+
+    it('zero-pads item numbers before sending to SAP', async () => {
+      mockBatchExecute.mockResolvedValue([makeSuccessResponse()]);
+
+      await service.deleteItemsBatch('4500000001', { items: ['10'] });
+
+      // The changeset should receive the padded item number
+      expect(mockDelete).toHaveBeenCalledWith('4500000001', '00010');
+    });
+  });
+
+  describe('updateItemsBatch', () => {
+    const makeSuccessResponse = () => ({
+      isSuccess: () => true,
+      isError: () => false,
+      isReadResponse: () => false,
+      isWriteResponses: () => true,
+      responses: [{ httpCode: 200, responseType: 'WriteResponse' }],
+    });
+
+    const makeErrorResponse = (
+      httpCode: number,
+      code: string,
+      message: string,
+    ) => ({
+      isSuccess: () => false,
+      isError: () => true,
+      isReadResponse: () => false,
+      isWriteResponses: () => false,
+      responseType: 'ErrorResponse',
+      httpCode,
+      body: { error: { code, message: { value: message } } },
+    });
+
+    beforeEach(() => {
+      mockBatch.mockClear();
+      mockBatchExecute.mockClear();
+      mockChangeset.mockClear();
+    });
+
+    it('reads all items then batch-updates successfully', async () => {
+      // Mock getAll to return SAP-style zero-padded item numbers
+      const mockItems = [
+        { purchaseOrderItem: '00010', orderQuantity: 100, plant: '1710' },
+        { purchaseOrderItem: '00020', orderQuantity: 50, plant: '1710' },
+      ];
+      const filterMock = vi.fn().mockReturnValue({
+        execute: vi.fn().mockResolvedValue(mockItems),
+      });
+      mockGetAll.mockReturnValue({ select: vi.fn().mockReturnValue({ filter: filterMock }), filter: filterMock });
+
+      mockBatchExecute.mockResolvedValue([
+        makeSuccessResponse(),
+        makeSuccessResponse(),
+      ]);
+
+      // Callers use non-padded item numbers — service must normalise
+      const result = await service.updateItemsBatch('4500000001', {
+        items: [
+          { itemNumber: '10', quantity: 200 },
+          { itemNumber: '20', plant: '1720' },
+        ],
+      });
+
+      expect(result.success).toBe(true);
+      if (!result.success) return;
+      expect(result.data.totalRequested).toBe(2);
+      expect(result.data.totalSucceeded).toBe(2);
+      expect(result.data.totalFailed).toBe(0);
+      expect(mockChangeset).toHaveBeenCalledTimes(2);
+    });
+
+    it('reports not-found items as failures', async () => {
+      const mockItems = [
+        { purchaseOrderItem: '00010', orderQuantity: 100, plant: '1710' },
+      ];
+      const filterMock = vi.fn().mockReturnValue({
+        execute: vi.fn().mockResolvedValue(mockItems),
+      });
+      mockGetAll.mockReturnValue({ select: vi.fn().mockReturnValue({ filter: filterMock }), filter: filterMock });
+
+      mockBatchExecute.mockResolvedValue([makeSuccessResponse()]);
+
+      const result = await service.updateItemsBatch('4500000001', {
+        items: [
+          { itemNumber: '10', quantity: 200 },
+          { itemNumber: '99', quantity: 50 },
+        ],
+      });
+
+      expect(result.success).toBe(true);
+      if (!result.success) return;
+      expect(result.data.totalSucceeded).toBe(1);
+      expect(result.data.totalFailed).toBe(1);
+      // Results should be in input order
+      expect(result.data.results[0]).toEqual({
+        purchaseOrderItem: '10',
+        success: true,
+      });
+      expect(result.data.results[1].success).toBe(false);
+      expect(result.data.results[1].error?.code).toBe('NOT_FOUND');
+    });
+
+    it('handles SAP batch update failure for individual items', async () => {
+      const mockItems = [
+        { purchaseOrderItem: '00010', orderQuantity: 100 },
+        { purchaseOrderItem: '00020', orderQuantity: 50 },
+      ];
+      const filterMock = vi.fn().mockReturnValue({
+        execute: vi.fn().mockResolvedValue(mockItems),
+      });
+      mockGetAll.mockReturnValue({ select: vi.fn().mockReturnValue({ filter: filterMock }), filter: filterMock });
+
+      mockBatchExecute.mockResolvedValue([
+        makeSuccessResponse(),
+        makeErrorResponse(400, 'MEPO/003', 'Value not allowed'),
+      ]);
+
+      const result = await service.updateItemsBatch('4500000001', {
+        items: [
+          { itemNumber: '10', quantity: 200 },
+          { itemNumber: '20', quantity: -5 },
+        ],
+      });
+
+      expect(result.success).toBe(true);
+      if (!result.success) return;
+      expect(result.data.totalSucceeded).toBe(1);
+      expect(result.data.totalFailed).toBe(1);
+      expect(result.data.results[1].error?.message).toBe('Value not allowed');
+    });
+
+    it('matches non-padded caller input to zero-padded SAP item numbers', async () => {
+      // SAP always returns 5-digit zero-padded item numbers.
+      // Callers (LLM, API) typically send non-padded ('10' not '00010').
+      // This test verifies the padding normalisation works end-to-end.
+      const mockItems = [
+        { purchaseOrderItem: '00010', orderQuantity: 100, plant: '1710' },
+      ];
+      const filterMock = vi.fn().mockReturnValue({
+        execute: vi.fn().mockResolvedValue(mockItems),
+      });
+      mockGetAll.mockReturnValue({ select: vi.fn().mockReturnValue({ filter: filterMock }), filter: filterMock });
+
+      mockBatchExecute.mockResolvedValue([makeSuccessResponse()]);
+
+      const result = await service.updateItemsBatch('4500000001', {
+        items: [{ itemNumber: '10', quantity: 999 }],
+      });
+
+      expect(result.success).toBe(true);
+      if (!result.success) return;
+      expect(result.data.totalSucceeded).toBe(1);
+      expect(result.data.totalFailed).toBe(0);
+      // Verify the changeset was created (item was found, not skipped)
+      expect(mockChangeset).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns outer failure when read fails', async () => {
+      const sapError = new Error('PO not found');
+      (sapError as unknown as Record<string, unknown>).response = {
+        status: 404,
+        data: {
+          error: { code: 'SY/530', message: { value: 'PO not found' } },
+        },
+      };
+      const filterMock = vi.fn().mockReturnValue({
+        execute: vi.fn().mockRejectedValue(sapError),
+      });
+      mockGetAll.mockReturnValue({ select: vi.fn().mockReturnValue({ filter: filterMock }), filter: filterMock });
+
+      const result = await service.updateItemsBatch('9999999999', {
+        items: [{ itemNumber: '10', quantity: 200 }],
+      });
+
+      expect(result.success).toBe(false);
     });
   });
 });

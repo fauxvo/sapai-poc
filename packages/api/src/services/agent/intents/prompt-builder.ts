@@ -4,10 +4,16 @@ export function buildSystemPrompt(registry: IntentDefinition[]): string {
   const intentDocs = registry
     .map((intent) => {
       const required = intent.requiredFields
-        .map((f) => `  - ${f.name} (${f.type}, required): ${f.description}`)
+        .map((f) => {
+          const tag = f.restricted ? ', RESTRICTED' : '';
+          return `  - ${f.name} (${f.type}, required${tag}): ${f.description}`;
+        })
         .join('\n');
       const optional = intent.optionalFields
-        .map((f) => `  - ${f.name} (${f.type}, optional): ${f.description}`)
+        .map((f) => {
+          const tag = f.restricted ? ', RESTRICTED' : '';
+          return `  - ${f.name} (${f.type}, optional${tag}): ${f.description}`;
+        })
         .join('\n');
       const examples = intent.examples.map((e) => `  - "${e}"`).join('\n');
 

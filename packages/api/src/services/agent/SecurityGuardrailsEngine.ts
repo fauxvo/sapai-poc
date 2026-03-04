@@ -295,6 +295,43 @@ const guardrails: SecurityGuardrail[] = [
   },
 
   // -----------------------------------------------------------------------
+  // 6b. RESTRICTED_FIELD_EXTRACTED — generic check for any field marked
+  //     `restricted` in the intent registry. Supplements intent-specific
+  //     rules like PRICE_MODIFICATION_BLOCKED with a catch-all.
+  // -----------------------------------------------------------------------
+  {
+    id: 'RESTRICTED_FIELD_EXTRACTED',
+    name: 'Restricted Field Extracted',
+    description:
+      'Blocks when the LLM extracts a field that is marked as restricted in the intent registry',
+    severity: 'block',
+    appliesTo: 'all',
+    evaluate(ctx) {
+      const allFields = [
+        ...ctx.definition.requiredFields,
+        ...ctx.definition.optionalFields,
+      ];
+      const violations: GuardViolation[] = [];
+      for (const field of allFields) {
+        if (!field.restricted) continue;
+        const value = ctx.intent.extractedFields[field.name];
+        if (value === undefined || value === null) continue;
+        violations.push({
+          ruleId: 'RESTRICTED_FIELD_EXTRACTED',
+          ruleName: 'Restricted Field Extracted',
+          severity: 'block',
+          intentId: ctx.intent.intentId,
+          field: field.name,
+          message: `Field "${field.name}" is restricted: ${field.restricted}. Attempted value: ${value}.`,
+          currentValue: value,
+          suggestedFix: `This field cannot be changed through this system. Contact authorized personnel directly.`,
+        });
+      }
+      return violations.length > 0 ? violations : null;
+    },
+  },
+
+  // -----------------------------------------------------------------------
   // 7. NEGATIVE_PRICE — block negative prices on new items
   // -----------------------------------------------------------------------
   {

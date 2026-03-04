@@ -1,5 +1,9 @@
 import { BigNumber } from 'bignumber.js';
 import { purchaseOrderService } from '../../generated/purchase-order-service/service.js';
+import {
+  batch,
+  changeset,
+} from '../../generated/purchase-order-service/BatchRequest.js';
 import type { PurchaseOrder } from '../../generated/purchase-order-service/PurchaseOrder.js';
 import type { PurchaseOrderItem } from '../../generated/purchase-order-service/PurchaseOrderItem.js';
 import { PurchaseOrderBaseService } from '../base/PurchaseOrderBaseService.js';
@@ -10,7 +14,22 @@ import type {
   UpdatePOHeaderInput,
   UpdatePOItemInput,
   PurchaseOrderFilters,
+  BatchDeleteItemsInput,
+  BatchDeleteResult,
+  BatchDeleteItemResult,
+  BatchUpdateItemsInput,
+  BatchUpdateResult,
+  BatchUpdateItemResult,
 } from './types.js';
+
+/**
+ * SAP PO item numbers are always 5-digit zero-padded strings (e.g. '00010').
+ * Callers and the LLM typically supply non-padded values ('10'). This helper
+ * normalises to the SAP format so map lookups against SDK-returned data work.
+ */
+function padItemNumber(itemNumber: string): string {
+  return itemNumber.padStart(5, '0');
+}
 
 export class PurchaseOrderService extends PurchaseOrderBaseService {
   private readonly svc = purchaseOrderService();
@@ -305,8 +324,6 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
 
       if (changes.quantity !== undefined)
         existing.orderQuantity = new BigNumber(changes.quantity);
-      if (changes.netPrice !== undefined)
-        existing.netPriceAmount = new BigNumber(changes.netPrice);
       if (changes.plant !== undefined) existing.plant = changes.plant;
       if (changes.description !== undefined)
         existing.purchaseOrderItemText = changes.description;
@@ -373,6 +390,227 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
         .requestBuilder()
         .create(entity)
         .execute(this.destination);
+    });
+  }
+
+  async deleteItemsBatch(
+    purchaseOrderId: string,
+    input: BatchDeleteItemsInput,
+  ): Promise<ServiceResult<BatchDeleteResult>> {
+    return this.execute(async () => {
+      const { purchaseOrderItemApi } = this.svc;
+
+      // One changeset per item → partial-success semantics
+      const changesets = input.items.map((itemNumber) =>
+        changeset(
+          purchaseOrderItemApi
+            .requestBuilder()
+            .delete(purchaseOrderId, padItemNumber(itemNumber)),
+        ),
+      );
+
+      const responses = await batch(...changesets).execute(this.destination);
+
+      const results: BatchDeleteItemResult[] = input.items.map(
+        (itemNumber, index) => {
+          const response = responses[index];
+          if (!response) {
+            return {
+              purchaseOrderItem: itemNumber,
+              success: false as const,
+              error: {
+                httpStatus: 500,
+                code: 'BATCH_MISMATCH',
+                message: 'No response received for this item',
+              },
+            };
+          }
+
+          if (response.isSuccess()) {
+            return { purchaseOrderItem: itemNumber, success: true };
+          }
+
+          // ErrorResponse — extract SAP error details from body
+          const errBody = response.isError() ? response : undefined;
+          const sapErr = errBody?.body?.error;
+          return {
+            purchaseOrderItem: itemNumber,
+            success: false,
+            error: {
+              httpStatus: errBody?.httpCode ?? 500,
+              code: sapErr?.code ?? 'UNKNOWN',
+              message:
+                sapErr?.message?.value ?? 'Delete failed for this item',
+            },
+          };
+        },
+      );
+
+      const totalSucceeded = results.filter((r) => r.success).length;
+      return {
+        purchaseOrder: purchaseOrderId,
+        totalRequested: input.items.length,
+        totalSucceeded,
+        totalFailed: input.items.length - totalSucceeded,
+        results,
+      };
+    });
+  }
+
+  /**
+   * Batch-update PO items using OData $batch with per-changeset partial-success.
+   *
+   * **Note:** reads ALL items for the PO in a single call to obtain ETags for
+   * optimistic concurrency. Cost scales with PO size, not update count. If this
+   * becomes a hotspot on large POs, consider a targeted `$filter` by item number.
+   */
+  async updateItemsBatch(
+    purchaseOrderId: string,
+    input: BatchUpdateItemsInput,
+  ): Promise<ServiceResult<BatchUpdateResult>> {
+    return this.execute(async () => {
+      const { purchaseOrderItemApi } = this.svc;
+
+      // Read items for this PO, selecting only the fields we need for the
+      // merge + ETag. This avoids fetching every column on large POs.
+      const allItems = await purchaseOrderItemApi
+        .requestBuilder()
+        .getAll()
+        .select(
+          purchaseOrderItemApi.schema.PURCHASE_ORDER_ITEM,
+          purchaseOrderItemApi.schema.ORDER_QUANTITY,
+          purchaseOrderItemApi.schema.PLANT,
+          purchaseOrderItemApi.schema.PURCHASE_ORDER_ITEM_TEXT,
+        )
+        .filter(
+          purchaseOrderItemApi.schema.PURCHASE_ORDER.equals(purchaseOrderId),
+        )
+        .execute(this.destination);
+
+      // SAP returns zero-padded item numbers ('00010'); callers may send
+      // non-padded ('10'). Key the map by the padded form so lookups match.
+      const itemMap = new Map(
+        allItems.map((item) => [item.purchaseOrderItem, item]),
+      );
+
+      // Separate items into found (updatable) and not-found
+      const resultMap = new Map<string, BatchUpdateItemResult>();
+      const updatable: typeof input.items = [];
+
+      const seen = new Set<string>();
+      for (const update of input.items) {
+        const padded = padItemNumber(update.itemNumber);
+        if (seen.has(padded)) {
+          resultMap.set(update.itemNumber, {
+            purchaseOrderItem: update.itemNumber,
+            success: false,
+            error: {
+              httpStatus: 400,
+              code: 'DUPLICATE',
+              message: `Duplicate item number in batch: ${update.itemNumber}`,
+            },
+          });
+          continue;
+        }
+        seen.add(padded);
+        const existing = itemMap.get(padded);
+        if (!existing) {
+          resultMap.set(update.itemNumber, {
+            purchaseOrderItem: update.itemNumber,
+            success: false,
+            error: {
+              httpStatus: 404,
+              code: 'NOT_FOUND',
+              message: `Item ${update.itemNumber} not found on PO ${purchaseOrderId}`,
+            },
+          });
+        } else {
+          // Apply changes to entity (ETag preserved from read)
+          if (update.quantity !== undefined)
+            existing.orderQuantity = new BigNumber(update.quantity);
+          if (update.plant !== undefined) existing.plant = update.plant;
+          if (update.description !== undefined)
+            existing.purchaseOrderItemText = update.description;
+          updatable.push(update);
+        }
+      }
+
+      // Batch-update items that were found
+      if (updatable.length > 0) {
+        const changesets = updatable.map((update) => {
+          const entity = itemMap.get(padItemNumber(update.itemNumber))!;
+          return changeset(
+            purchaseOrderItemApi.requestBuilder().update(entity),
+          );
+        });
+
+        const responses = await batch(...changesets).execute(this.destination);
+
+        updatable.forEach((update, batchIndex) => {
+          const response = responses[batchIndex];
+          if (!response) {
+            resultMap.set(update.itemNumber, {
+              purchaseOrderItem: update.itemNumber,
+              success: false,
+              error: {
+                httpStatus: 500,
+                code: 'BATCH_MISMATCH',
+                message: 'No response received for this item',
+              },
+            });
+            return;
+          }
+          if (response.isSuccess()) {
+            // Only write success if key isn't already occupied (e.g. by a
+            // DUPLICATE error recorded during the dedup pass above).
+            if (!resultMap.has(update.itemNumber)) {
+              resultMap.set(update.itemNumber, {
+                purchaseOrderItem: update.itemNumber,
+                success: true,
+              });
+            }
+          } else {
+            const errBody = response.isError() ? response : undefined;
+            const sapErr = errBody?.body?.error;
+            resultMap.set(update.itemNumber, {
+              purchaseOrderItem: update.itemNumber,
+              success: false,
+              error: {
+                httpStatus: errBody?.httpCode ?? 500,
+                code: sapErr?.code ?? 'UNKNOWN',
+                message:
+                  sapErr?.message?.value ?? 'Update failed for this item',
+              },
+            });
+          }
+        });
+      }
+
+      // Return results in original input order
+      const results: BatchUpdateItemResult[] = input.items.map((item) => {
+        const entry = resultMap.get(item.itemNumber);
+        if (!entry) {
+          return {
+            purchaseOrderItem: item.itemNumber,
+            success: false as const,
+            error: {
+              httpStatus: 500,
+              code: 'INTERNAL',
+              message: `No result recorded for item ${item.itemNumber}`,
+            },
+          };
+        }
+        return entry;
+      });
+      const totalSucceeded = results.filter((r) => r.success).length;
+
+      return {
+        purchaseOrder: purchaseOrderId,
+        totalRequested: input.items.length,
+        totalSucceeded,
+        totalFailed: input.items.length - totalSucceeded,
+        results,
+      };
     });
   }
 }
