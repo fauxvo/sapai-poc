@@ -152,7 +152,8 @@ export class Executor {
         if (
           Array.isArray(bodyCopy.items) &&
           bodyCopy.items.length > 0 &&
-          typeof bodyCopy.items[0] === 'object'
+          typeof bodyCopy.items[0] === 'object' &&
+          bodyCopy.items[0] !== null
         ) {
           bodyCopy.items = (bodyCopy.items as Record<string, unknown>[]).map(
             (i) => ({ ...i }),

@@ -457,6 +457,13 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
     });
   }
 
+  /**
+   * Batch-update PO items using OData $batch with per-changeset partial-success.
+   *
+   * **Note:** reads ALL items for the PO in a single call to obtain ETags for
+   * optimistic concurrency. Cost scales with PO size, not update count. If this
+   * becomes a hotspot on large POs, consider a targeted `$filter` by item number.
+   */
   async updateItemsBatch(
     purchaseOrderId: string,
     input: BatchUpdateItemsInput,
@@ -487,9 +494,16 @@ export class PurchaseOrderService extends PurchaseOrderBaseService {
       for (const update of input.items) {
         const padded = padItemNumber(update.itemNumber);
         if (seen.has(padded)) {
-          throw new Error(
-            `Duplicate item number in batch: ${update.itemNumber}`,
-          );
+          resultMap.set(update.itemNumber, {
+            purchaseOrderItem: update.itemNumber,
+            success: false,
+            error: {
+              httpStatus: 400,
+              code: 'DUPLICATE',
+              message: `Duplicate item number in batch: ${update.itemNumber}`,
+            },
+          });
+          continue;
         }
         seen.add(padded);
         const existing = itemMap.get(padded);
