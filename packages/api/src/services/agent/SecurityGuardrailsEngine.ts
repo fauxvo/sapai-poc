@@ -724,7 +724,15 @@ const guardrails: SecurityGuardrail[] = [
     evaluate(ctx) {
       const violations: GuardViolation[] = [];
       for (const entity of ctx.resolvedEntities) {
-        if (entity.entityType === 'purchaseOrder') continue; // PO itself is OK
+        if (entity.entityType === 'purchaseOrder') continue;
+        // Reference entities have dedicated guardrails (INVALID_PAYMENT_TERMS,
+        // INVALID_INCOTERMS) with accurate messaging. Skip them here to avoid
+        // a misleading "wrong item" warning alongside the correct block.
+        if (
+          entity.entityType === 'paymentTerm' ||
+          entity.entityType === 'incoterm'
+        )
+          continue;
         if (entity.confidence === 'exact') continue;
         if (entity.confidence === 'low' || entity.confidence === 'ambiguous') {
           const label =

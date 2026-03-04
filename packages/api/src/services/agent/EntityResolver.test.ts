@@ -566,7 +566,7 @@ describe('EntityResolver', () => {
       expect(result.intent.extractedFields.paymentTerms).toBe('NT08');
     });
 
-    it('resolves "NET30" → ambiguous because discount schedules exist for 30d', async () => {
+    it('resolves "NET30" → ambiguous because multiple terms share 30d net', async () => {
       const mockService = createMockPOService([]);
       const resolver = new EntityResolver(mockService);
       const intent = makeIntent('UPDATE_PO_HEADER', {
@@ -586,6 +586,31 @@ describe('EntityResolver', () => {
       expect(entity!.candidates!.length).toBeGreaterThan(1);
       // Should not write back to updatedFields when ambiguous
       expect(result.intent.extractedFields.paymentTerms).toBe('NET30');
+    });
+
+    it('resolves "Net 0" → ambiguous because 0001 and NT00 both have 0d net', async () => {
+      const mockService = createMockPOService([]);
+      const resolver = new EntityResolver(mockService);
+      const intent = makeIntent('UPDATE_PO_HEADER', {
+        poNumber: '4500000001',
+        paymentTerms: 'Net 0',
+      });
+
+      const result = await resolver.resolve(intent);
+      const entity = result.resolvedEntities.find(
+        (e) => e.entityType === 'paymentTerm',
+      );
+
+      expect(entity!.confidence).toBe('ambiguous');
+      expect(entity!.matchType).toBe('net_days');
+      expect(entity!.candidates).toBeDefined();
+      const candidateKeys = entity!.candidates!.map(
+        (c) => c.resolvedValue,
+      );
+      expect(candidateKeys).toContain('0001');
+      expect(candidateKeys).toContain('NT00');
+      // Should not write back to updatedFields when ambiguous
+      expect(result.intent.extractedFields.paymentTerms).toBe('Net 0');
     });
 
     it('resolves "Within 8 days" → NT08 via description substring', async () => {

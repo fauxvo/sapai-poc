@@ -206,7 +206,7 @@ export class EntityResolver {
       const dataset = REFERENCE_DATASETS[field.name];
       if (!dataset) continue;
 
-      const resolved = this.resolveFromReference(
+      const resolved = await this.resolveFromReference(
         String(value),
         dataset,
         field.name,
@@ -266,14 +266,14 @@ export class EntityResolver {
 
   // --- Reference Data Resolution ---
 
-  private resolveFromReference(
+  private async resolveFromReference(
     value: string,
     dataset: readonly ReferenceEntry[],
     fieldName: string,
     entityType: string,
     poSummary: POHeaderSummary | null,
     trace: (t: ApiCallTrace) => void | Promise<void>,
-  ): ResolvedEntity {
+  ): Promise<ResolvedEntity> {
     const input = value.trim();
     const inputLower = input.toLowerCase();
 
@@ -291,7 +291,7 @@ export class EntityResolver {
     );
     if (exactMatch) {
       const label = `${exactMatch.key} — ${exactMatch.description}${currentValue ? ` (current: ${currentValue})` : ''}`;
-      void trace({
+      await trace({
         method: 'CACHE',
         path: `/reference/${fieldName}`,
         status: 'success',
@@ -326,62 +326,53 @@ export class EntityResolver {
           (e) => e.netPaymentDays === days,
         );
 
-        if (candidates.length > 0) {
-          // Check if any candidates carry cash discount schedules.
-          // "Net 30" matches NT30, 0003 (10d 2%/30d net), and 0004 (30d 2%).
-          // Silently picking NT30 could strip a supplier's discount rights,
-          // so return ambiguous when discount-bearing candidates exist.
-          const discountCandidates = PAYMENT_TERMS.filter(
-            (t) =>
-              t.netPaymentDays === days &&
-              (t.cashDiscount1Percent !== null ||
-                t.cashDiscount2Percent !== null),
-          );
-
-          // Prefer NT-prefixed keys when the user typed "NET" or "NT"
+        if (candidates.length > 1) {
+          // Multiple terms share this net-days value. Examples:
+          //  - 0d: 0001 and NT00 (both "payable immediately", no discounts)
+          //  - 30d: NT30, 0003 (10d 2%/30d net), 0004 (30d 2% discount)
+          // Silently picking one could apply the wrong payment schedule
+          // (e.g., strip supplier discount rights), so return ambiguous.
           const dayMatch =
             candidates.find((e) => e.key.startsWith('NT')) ??
             candidates[0];
-
-          if (discountCandidates.length > 0 && candidates.length > 1) {
-            // Multiple terms share this net-days value and some have
-            // discount schedules — the user's intent is ambiguous.
-            void trace({
-              method: 'CACHE',
-              path: `/reference/${fieldName}`,
-              status: 'success',
-              detail: `"${input}" → ${candidates.length} net-days matches (${days}d) including discount schedules (ambiguous)`,
-              durationMs: 0,
-            });
-            return {
+          await trace({
+            method: 'CACHE',
+            path: `/reference/${fieldName}`,
+            status: 'success',
+            detail: `"${input}" → ${candidates.length} net-days matches (${days}d) (ambiguous)`,
+            durationMs: 0,
+          });
+          return {
+            originalValue: input,
+            resolvedValue: dayMatch.key,
+            resolvedLabel: `Multiple payment terms match "${input}" (${days}-day net)`,
+            confidence: 'ambiguous',
+            matchType: 'net_days',
+            entityType,
+            metadata: {
+              currentValue,
+              description: dayMatch.description,
+              netPaymentDays: dayMatch.netPaymentDays,
+            },
+            candidates: candidates.map((c) => ({
               originalValue: input,
-              resolvedValue: dayMatch.key,
-              resolvedLabel: `Multiple payment terms match "${input}" (${days}-day net) — some include cash discounts`,
-              confidence: 'ambiguous',
-              matchType: 'net_days',
+              resolvedValue: c.key,
+              resolvedLabel: `${c.key} — ${c.description}`,
+              confidence: 'high' as const,
+              matchType: 'net_days' as const,
               entityType,
               metadata: {
-                currentValue,
-                description: dayMatch.description,
-                netPaymentDays: dayMatch.netPaymentDays,
+                description: c.description,
+                netPaymentDays: c.netPaymentDays,
               },
-              candidates: candidates.map((c) => ({
-                originalValue: input,
-                resolvedValue: c.key,
-                resolvedLabel: `${c.key} — ${c.description}`,
-                confidence: 'high' as const,
-                matchType: 'net_days' as const,
-                entityType,
-                metadata: {
-                  description: c.description,
-                  netPaymentDays: c.netPaymentDays,
-                },
-              })),
-            };
-          }
+            })),
+          };
+        }
 
+        if (candidates.length === 1) {
+          const dayMatch = candidates[0];
           const label = `${dayMatch.key} — ${dayMatch.description}${currentValue ? ` (current: ${currentValue})` : ''}`;
-          void trace({
+          await trace({
             method: 'CACHE',
             path: `/reference/${fieldName}`,
             status: 'success',
@@ -412,7 +403,7 @@ export class EntityResolver {
     if (substringMatches.length === 1) {
       const match = substringMatches[0];
       const label = `${match.key} — ${match.description}${currentValue ? ` (current: ${currentValue})` : ''}`;
-      void trace({
+      await trace({
         method: 'CACHE',
         path: `/reference/${fieldName}`,
         status: 'success',
@@ -437,7 +428,7 @@ export class EntityResolver {
     }
 
     if (substringMatches.length > 1) {
-      void trace({
+      await trace({
         method: 'CACHE',
         path: `/reference/${fieldName}`,
         status: 'success',
@@ -487,7 +478,7 @@ export class EntityResolver {
     if (scored.length >= 1) {
       const best = scored[0];
       const label = `${best.entry.key} — ${best.entry.description}${currentValue ? ` (current: ${currentValue})` : ''} (${Math.round(best.score * 100)}% match)`;
-      void trace({
+      await trace({
         method: 'CACHE',
         path: `/reference/${fieldName}`,
         status: 'success',
@@ -526,7 +517,7 @@ export class EntityResolver {
 
     // --- No match ---
     const availableValues = dataset.map((e) => e.key);
-    void trace({
+    await trace({
       method: 'CACHE',
       path: `/reference/${fieldName}`,
       status: 'miss',

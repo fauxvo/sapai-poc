@@ -1253,6 +1253,50 @@ describe('SecurityGuardrailsEngine', () => {
     expect(block!.severity).toBe('block');
     expect(block!.field).toBe('paymentTerms');
     expect(block!.message).toContain('Candidates: NT30, 0003');
+    // LOW_CONFIDENCE_ENTITY should NOT fire for reference entities
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'LOW_CONFIDENCE_ENTITY',
+      ),
+    ).toBe(false);
+  });
+
+  it('does not fire LOW_CONFIDENCE_ENTITY for low-confidence reference entities', () => {
+    const lowConfPaymentTerm: ResolvedEntity = {
+      originalValue: 'XYZZY',
+      resolvedValue: 'XYZZY',
+      resolvedLabel: 'Unknown paymentTerm: "XYZZY"',
+      confidence: 'low',
+      matchType: 'none',
+      entityType: 'paymentTerm',
+      metadata: { availableValues: ['NT30'] },
+    };
+
+    const result = engine.evaluate([
+      {
+        intent: makeIntent('UPDATE_PO_HEADER', {
+          poNumber: '4500000001',
+          paymentTerms: 'XYZZY',
+        }),
+        resolvedEntities: [
+          makePOEntity('4500000001'),
+          lowConfPaymentTerm,
+        ],
+      },
+    ]);
+
+    // INVALID_PAYMENT_TERMS should fire
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'INVALID_PAYMENT_TERMS',
+      ),
+    ).toBe(true);
+    // LOW_CONFIDENCE_ENTITY should NOT fire for reference entity types
+    expect(
+      result.violations.some(
+        (v) => v.ruleId === 'LOW_CONFIDENCE_ENTITY',
+      ),
+    ).toBe(false);
   });
 
   it('passes when payment terms resolved with exact confidence', () => {
