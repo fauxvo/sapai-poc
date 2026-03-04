@@ -152,14 +152,14 @@ export class Executor {
           );
         }
         action = { ...action, apiCall: { ...action.apiCall, body: bodyCopy } };
-        const stripped = enforceWhitelist(action.apiCall.body, whitelist);
+        const stripped = enforceWhitelist(bodyCopy, whitelist);
 
         // For batch updates, also enforce per-item whitelist
         if (
           action.intentId === 'BATCH_UPDATE_PO_ITEMS' &&
-          Array.isArray(action.apiCall.body.items)
+          Array.isArray(bodyCopy.items)
         ) {
-          for (const item of action.apiCall.body.items as Record<
+          for (const item of bodyCopy.items as Record<
             string,
             unknown
           >[]) {

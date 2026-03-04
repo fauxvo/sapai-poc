@@ -148,12 +148,12 @@ export class PlanBuilder {
    * Single-item deletes are left as-is.
    */
   private consolidateDeleteItems(actions: PlannedAction[]): PlannedAction[] {
-    // Group DELETE_PO_ITEM actions by PO number, tracking original position
-    const deleteGroups = new Map<
-      string,
-      { firstIndex: number; actions: PlannedAction[] }
-    >();
-    const indexed: Array<{ originalIndex: number; action: PlannedAction }> = [];
+    type IndexedAction = { originalIndex: number; action: PlannedAction };
+    // Group DELETE_PO_ITEM actions by PO number, tracking each action's
+    // original position so fallback and batch placement are correct even
+    // when other action types are interleaved.
+    const deleteGroups = new Map<string, IndexedAction[]>();
+    const indexed: IndexedAction[] = [];
 
     for (let i = 0; i < actions.length; i++) {
       const action = actions[i];
@@ -165,9 +165,9 @@ export class PlanBuilder {
         if (poNumber) {
           const existing = deleteGroups.get(poNumber);
           if (existing) {
-            existing.actions.push(action);
+            existing.push({ originalIndex: i, action });
           } else {
-            deleteGroups.set(poNumber, { firstIndex: i, actions: [action] });
+            deleteGroups.set(poNumber, [{ originalIndex: i, action }]);
           }
           continue;
         }
@@ -176,20 +176,19 @@ export class PlanBuilder {
     }
 
     // Merge groups of ≥2 into batch actions; keep singles as-is
-    for (const [poNumber, { firstIndex, actions: group }] of deleteGroups) {
+    for (const [poNumber, group] of deleteGroups) {
       if (group.length === 1) {
-        indexed.push({ originalIndex: firstIndex, action: group[0] });
+        indexed.push(group[0]);
         continue;
       }
 
       // Validate every action in the group has an extractable item ID.
       // If any extraction fails, keep them all as standalone actions to
       // avoid silent item-ID loss and index-shifted batch responses.
-      const extracted = extractItemIds(group);
+      const groupActions = group.map((g) => g.action);
+      const extracted = extractItemIds(groupActions);
       if (!extracted) {
-        for (let j = 0; j < group.length; j++) {
-          indexed.push({ originalIndex: firstIndex + j, action: group[j] });
-        }
+        indexed.push(...group);
         continue;
       }
 
@@ -197,7 +196,7 @@ export class PlanBuilder {
       const itemLabels: string[] = [];
 
       for (let j = 0; j < group.length; j++) {
-        const action = group[j];
+        const action = group[j].action;
         allEntities.push(...action.resolvedEntities);
 
         const itemEntity = action.resolvedEntities.find(
@@ -209,7 +208,7 @@ export class PlanBuilder {
       }
 
       indexed.push({
-        originalIndex: firstIndex,
+        originalIndex: group[0].originalIndex,
         action: {
           intentId: 'BATCH_DELETE_PO_ITEMS',
           description: `Delete ${itemLabels.join(', ')} from PO ${poNumber}`,
@@ -236,11 +235,9 @@ export class PlanBuilder {
    * (delivery date lives on the schedule line and needs separate handling).
    */
   private consolidateUpdateItems(actions: PlannedAction[]): PlannedAction[] {
-    const updateGroups = new Map<
-      string,
-      { firstIndex: number; actions: PlannedAction[] }
-    >();
-    const indexed: Array<{ originalIndex: number; action: PlannedAction }> = [];
+    type IndexedAction = { originalIndex: number; action: PlannedAction };
+    const updateGroups = new Map<string, IndexedAction[]>();
+    const indexed: IndexedAction[] = [];
 
     for (let i = 0; i < actions.length; i++) {
       const action = actions[i];
@@ -255,9 +252,9 @@ export class PlanBuilder {
         if (poNumber) {
           const existing = updateGroups.get(poNumber);
           if (existing) {
-            existing.actions.push(action);
+            existing.push({ originalIndex: i, action });
           } else {
-            updateGroups.set(poNumber, { firstIndex: i, actions: [action] });
+            updateGroups.set(poNumber, [{ originalIndex: i, action }]);
           }
           continue;
         }
@@ -265,20 +262,19 @@ export class PlanBuilder {
       indexed.push({ originalIndex: i, action });
     }
 
-    for (const [poNumber, { firstIndex, actions: group }] of updateGroups) {
+    for (const [poNumber, group] of updateGroups) {
       if (group.length === 1) {
-        indexed.push({ originalIndex: firstIndex, action: group[0] });
+        indexed.push(group[0]);
         continue;
       }
 
       // Validate every action in the group has an extractable item ID.
       // If any extraction fails, keep them all as standalone actions to
       // avoid silent item-ID loss and index-shifted batch responses.
-      const extracted = extractItemIds(group);
+      const groupActions = group.map((g) => g.action);
+      const extracted = extractItemIds(groupActions);
       if (!extracted) {
-        for (let j = 0; j < group.length; j++) {
-          indexed.push({ originalIndex: firstIndex + j, action: group[j] });
-        }
+        indexed.push(...group);
         continue;
       }
 
@@ -287,7 +283,7 @@ export class PlanBuilder {
       const itemDescriptions: string[] = [];
 
       for (let j = 0; j < group.length; j++) {
-        const action = group[j];
+        const action = group[j].action;
         if (action.apiCall.body) {
           items.push({ itemNumber: extracted[j], ...action.apiCall.body });
         }
@@ -296,7 +292,7 @@ export class PlanBuilder {
       }
 
       indexed.push({
-        originalIndex: firstIndex,
+        originalIndex: group[0].originalIndex,
         action: {
           intentId: 'BATCH_UPDATE_PO_ITEMS',
           description: itemDescriptions.join('; '),

@@ -364,6 +364,125 @@ describe('PlanBuilder', () => {
     expect(plan.intents.find((a) => a.intentId === 'BATCH_UPDATE_PO_ITEMS')).toBeUndefined();
   });
 
+  it('preserves correct order on fallback when deletes are interleaved with other actions', () => {
+    // Regression: fallback used firstIndex + j which is wrong when
+    // another action type sits between the grouped deletes.
+    // Input (after category sort): [UPDATE_HEADER, DELETE(item10), DELETE(itemABC)]
+    // DELETE group has indices 1 and 2 (not consecutive from 0).
+    // itemABC is non-numeric so extraction fails → fallback.
+    // The fallback must place them at their real indices (1 and 2),
+    // not at firstIndex+0=1 and firstIndex+1=2 (which happens to be
+    // correct here, but would be wrong if the interleaving were different).
+    const plan = builder.build([
+      {
+        intent: {
+          intentId: 'UPDATE_PO_HEADER',
+          confidence: 0.9,
+          extractedFields: {
+            poNumber: '4500002155',
+            paymentTerms: 'NT30',
+          },
+        },
+        resolvedEntities: [],
+      },
+      {
+        intent: {
+          intentId: 'DELETE_PO_ITEM',
+          confidence: 0.95,
+          extractedFields: {
+            poNumber: '4500002155',
+            itemIdentifier: '10',
+            itemId: '10',
+          },
+        },
+        resolvedEntities: [],
+      },
+      {
+        intent: {
+          intentId: 'DELETE_PO_ITEM',
+          confidence: 0.95,
+          extractedFields: {
+            poNumber: '4500002155',
+            itemIdentifier: 'ABC',
+            itemId: 'ABC',
+          },
+        },
+        resolvedEntities: [],
+      },
+    ]);
+
+    // After category sort: UPDATE (cat 2) before DELETEs (cat 3)
+    // Extraction fails → both deletes kept standalone
+    // Order must be: [UPDATE_HEADER, DELETE(10), DELETE(ABC)]
+    const ids = plan.intents.map((a) => a.intentId);
+    expect(ids).toEqual([
+      'UPDATE_PO_HEADER',
+      'DELETE_PO_ITEM',
+      'DELETE_PO_ITEM',
+    ]);
+    // Verify the items are in the right order
+    expect(plan.intents[1].apiCall.path).toContain('/items/10');
+    expect(plan.intents[2].apiCall.path).toContain('/items/ABC');
+  });
+
+  it('preserves correct order on fallback when updates are interleaved with other actions', () => {
+    // Same interleaving bug for updates: a DELETE sits between two
+    // UPDATE_PO_ITEM actions for the same PO, one with non-numeric ID.
+    const plan = builder.build([
+      {
+        intent: {
+          intentId: 'UPDATE_PO_ITEM',
+          confidence: 0.9,
+          extractedFields: {
+            poNumber: '4500002155',
+            itemIdentifier: '10',
+            itemId: '10',
+            quantity: 50,
+          },
+        },
+        resolvedEntities: [],
+      },
+      {
+        intent: {
+          intentId: 'DELETE_PO_ITEM',
+          confidence: 0.95,
+          extractedFields: {
+            poNumber: '4500009999',
+            itemIdentifier: '30',
+            itemId: '30',
+          },
+        },
+        resolvedEntities: [],
+      },
+      {
+        intent: {
+          intentId: 'UPDATE_PO_ITEM',
+          confidence: 0.9,
+          extractedFields: {
+            poNumber: '4500002155',
+            itemIdentifier: 'XYZ',
+            itemId: 'XYZ',
+            quantity: 20,
+          },
+        },
+        resolvedEntities: [],
+      },
+    ]);
+
+    // After category sort: updates (2) before deletes (3)
+    // → sorted: [UPDATE(10), UPDATE(XYZ), DELETE(30)]
+    // Extraction fails for updates → both kept standalone
+    // Order must be: [UPDATE(10), UPDATE(XYZ), DELETE(30)]
+    const ids = plan.intents.map((a) => a.intentId);
+    expect(ids).toEqual([
+      'UPDATE_PO_ITEM',
+      'UPDATE_PO_ITEM',
+      'DELETE_PO_ITEM',
+    ]);
+    expect(plan.intents[0].apiCall.path).toContain('/items/10');
+    expect(plan.intents[1].apiCall.path).toContain('/items/XYZ');
+  });
+
   it('strips restricted fields from plan body', () => {
     const plan = builder.build([
       {
