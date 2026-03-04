@@ -30,8 +30,11 @@ function parseNoteFields(fields: Record<string, string>): {
   const rawTextType = fields.textType;
   const rawLang = fields.language;
   const textType = rawTextType ?? 'F01';
-  const language =
-    LanguageSchema.safeParse(rawLang).data ?? 'EN';
+  const langResult = LanguageSchema.safeParse(rawLang);
+  const language = langResult.success ? langResult.data : (rawLang == null ? 'EN' : undefined);
+  if (!language) {
+    return { textType, language: '', error: `Invalid language code "${rawLang}". Use a 2-character ISO 639-1 code (e.g., EN, DE, FR).` };
+  }
   if (!VALID_TEXT_TYPES.has(textType)) {
     return {
       textType,
