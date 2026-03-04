@@ -125,7 +125,7 @@ export class Executor {
 
     let hasPriorFailure = false;
 
-    for (const action of plan.intents) {
+    for (let action of plan.intents) {
       // Stop executing write operations after a prior failure
       const isWrite = action.apiCall.method !== 'GET';
       if (hasPriorFailure && isWrite) {
@@ -142,8 +142,16 @@ export class Executor {
       // --- Field whitelist enforcement ---
       const whitelist = WRITABLE_FIELDS[action.intentId];
       if (whitelist && action.apiCall.body) {
-        // Shallow-copy so we never mutate the original plan object
-        action.apiCall.body = { ...action.apiCall.body };
+        // Deep-enough copy so we never mutate the original plan object —
+        // copy the apiCall, shallow-copy the body, and shallow-copy each
+        // batch item since enforceWhitelist deletes keys in-place.
+        const bodyCopy: Record<string, unknown> = { ...action.apiCall.body };
+        if (Array.isArray(bodyCopy.items)) {
+          bodyCopy.items = (bodyCopy.items as Record<string, unknown>[]).map(
+            (i) => ({ ...i }),
+          );
+        }
+        action = { ...action, apiCall: { ...action.apiCall, body: bodyCopy } };
         const stripped = enforceWhitelist(action.apiCall.body, whitelist);
 
         // For batch updates, also enforce per-item whitelist

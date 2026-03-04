@@ -7,6 +7,21 @@ import {
 } from '@sapai/shared';
 import { intentMap } from './intents/registry.js';
 
+/**
+ * Extract the item ID from every action's path. Returns null if ANY action
+ * fails extraction — callers should fall back to keeping actions standalone
+ * rather than silently dropping items from a batch.
+ */
+function extractItemIds(actions: PlannedAction[]): string[] | null {
+  const ids: string[] = [];
+  for (const action of actions) {
+    const match = action.apiCall.path.match(/\/items\/(\d+)/);
+    if (!match) return null;
+    ids.push(match[1]);
+  }
+  return ids;
+}
+
 export class PlanBuilder {
   build(
     intents: Array<{
@@ -133,64 +148,85 @@ export class PlanBuilder {
    * Single-item deletes are left as-is.
    */
   private consolidateDeleteItems(actions: PlannedAction[]): PlannedAction[] {
-    // Group DELETE_PO_ITEM actions by PO number
-    const deleteGroups = new Map<string, PlannedAction[]>();
-    const result: PlannedAction[] = [];
+    // Group DELETE_PO_ITEM actions by PO number, tracking original position
+    const deleteGroups = new Map<
+      string,
+      { firstIndex: number; actions: PlannedAction[] }
+    >();
+    const indexed: Array<{ originalIndex: number; action: PlannedAction }> = [];
 
-    for (const action of actions) {
+    for (let i = 0; i < actions.length; i++) {
+      const action = actions[i];
       if (action.intentId === 'DELETE_PO_ITEM') {
         const poMatch = action.apiCall.path.match(
           /\/purchase-orders\/(\d+)/,
         );
         const poNumber = poMatch?.[1];
         if (poNumber) {
-          const group = deleteGroups.get(poNumber) ?? [];
-          group.push(action);
-          deleteGroups.set(poNumber, group);
+          const existing = deleteGroups.get(poNumber);
+          if (existing) {
+            existing.actions.push(action);
+          } else {
+            deleteGroups.set(poNumber, { firstIndex: i, actions: [action] });
+          }
           continue;
         }
       }
-      result.push(action);
+      indexed.push({ originalIndex: i, action });
     }
 
     // Merge groups of ≥2 into batch actions; keep singles as-is
-    for (const [poNumber, group] of deleteGroups) {
+    for (const [poNumber, { firstIndex, actions: group }] of deleteGroups) {
       if (group.length === 1) {
-        result.push(group[0]);
+        indexed.push({ originalIndex: firstIndex, action: group[0] });
         continue;
       }
 
-      const itemIds: string[] = [];
+      // Validate every action in the group has an extractable item ID.
+      // If any extraction fails, keep them all as standalone actions to
+      // avoid silent item-ID loss and index-shifted batch responses.
+      const extracted = extractItemIds(group);
+      if (!extracted) {
+        for (let j = 0; j < group.length; j++) {
+          indexed.push({ originalIndex: firstIndex + j, action: group[j] });
+        }
+        continue;
+      }
+
       const allEntities: ResolvedEntity[] = [];
       const itemLabels: string[] = [];
 
-      for (const action of group) {
-        const itemMatch = action.apiCall.path.match(/\/items\/(\d+)/);
-        if (itemMatch) itemIds.push(itemMatch[1]);
+      for (let j = 0; j < group.length; j++) {
+        const action = group[j];
         allEntities.push(...action.resolvedEntities);
 
         const itemEntity = action.resolvedEntities.find(
           (e) => e.entityType === 'purchaseOrderItem',
         );
         itemLabels.push(
-          itemEntity?.resolvedLabel ?? `Item ${itemMatch?.[1] ?? '?'}`,
+          itemEntity?.resolvedLabel ?? `Item ${extracted[j]}`,
         );
       }
 
-      result.push({
-        intentId: 'BATCH_DELETE_PO_ITEMS',
-        description: `Delete ${itemLabels.join(', ')} from PO ${poNumber}`,
-        apiCall: {
-          method: 'POST',
-          path: `/sap/purchase-orders/${poNumber}/items/batch-delete`,
-          body: { items: itemIds },
+      indexed.push({
+        originalIndex: firstIndex,
+        action: {
+          intentId: 'BATCH_DELETE_PO_ITEMS',
+          description: `Delete ${itemLabels.join(', ')} from PO ${poNumber}`,
+          apiCall: {
+            method: 'POST',
+            path: `/sap/purchase-orders/${poNumber}/items/batch-delete`,
+            body: { items: extracted },
+          },
+          resolvedEntities: allEntities,
+          risks: ['This is a destructive operation'],
         },
-        resolvedEntities: allEntities,
-        risks: ['This is a destructive operation'],
       });
     }
 
-    return result;
+    return indexed
+      .sort((a, b) => a.originalIndex - b.originalIndex)
+      .map((e) => e.action);
   }
 
   /**
@@ -200,10 +236,14 @@ export class PlanBuilder {
    * (delivery date lives on the schedule line and needs separate handling).
    */
   private consolidateUpdateItems(actions: PlannedAction[]): PlannedAction[] {
-    const updateGroups = new Map<string, PlannedAction[]>();
-    const result: PlannedAction[] = [];
+    const updateGroups = new Map<
+      string,
+      { firstIndex: number; actions: PlannedAction[] }
+    >();
+    const indexed: Array<{ originalIndex: number; action: PlannedAction }> = [];
 
-    for (const action of actions) {
+    for (let i = 0; i < actions.length; i++) {
+      const action = actions[i];
       if (
         action.intentId === 'UPDATE_PO_ITEM' &&
         !action.apiCall.body?.deliveryDate
@@ -213,18 +253,32 @@ export class PlanBuilder {
         );
         const poNumber = poMatch?.[1];
         if (poNumber) {
-          const group = updateGroups.get(poNumber) ?? [];
-          group.push(action);
-          updateGroups.set(poNumber, group);
+          const existing = updateGroups.get(poNumber);
+          if (existing) {
+            existing.actions.push(action);
+          } else {
+            updateGroups.set(poNumber, { firstIndex: i, actions: [action] });
+          }
           continue;
         }
       }
-      result.push(action);
+      indexed.push({ originalIndex: i, action });
     }
 
-    for (const [poNumber, group] of updateGroups) {
+    for (const [poNumber, { firstIndex, actions: group }] of updateGroups) {
       if (group.length === 1) {
-        result.push(group[0]);
+        indexed.push({ originalIndex: firstIndex, action: group[0] });
+        continue;
+      }
+
+      // Validate every action in the group has an extractable item ID.
+      // If any extraction fails, keep them all as standalone actions to
+      // avoid silent item-ID loss and index-shifted batch responses.
+      const extracted = extractItemIds(group);
+      if (!extracted) {
+        for (let j = 0; j < group.length; j++) {
+          indexed.push({ originalIndex: firstIndex + j, action: group[j] });
+        }
         continue;
       }
 
@@ -232,30 +286,34 @@ export class PlanBuilder {
       const allEntities: ResolvedEntity[] = [];
       const itemDescriptions: string[] = [];
 
-      for (const action of group) {
-        const itemMatch = action.apiCall.path.match(/\/items\/(\d+)/);
-        const itemNumber = itemMatch?.[1];
-        if (itemNumber && action.apiCall.body) {
-          items.push({ itemNumber, ...action.apiCall.body });
+      for (let j = 0; j < group.length; j++) {
+        const action = group[j];
+        if (action.apiCall.body) {
+          items.push({ itemNumber: extracted[j], ...action.apiCall.body });
         }
         allEntities.push(...action.resolvedEntities);
         itemDescriptions.push(action.description);
       }
 
-      result.push({
-        intentId: 'BATCH_UPDATE_PO_ITEMS',
-        description: itemDescriptions.join('; '),
-        apiCall: {
-          method: 'POST',
-          path: `/sap/purchase-orders/${poNumber}/items/batch-update`,
-          body: { items },
+      indexed.push({
+        originalIndex: firstIndex,
+        action: {
+          intentId: 'BATCH_UPDATE_PO_ITEMS',
+          description: itemDescriptions.join('; '),
+          apiCall: {
+            method: 'POST',
+            path: `/sap/purchase-orders/${poNumber}/items/batch-update`,
+            body: { items },
+          },
+          resolvedEntities: allEntities,
+          risks: [],
         },
-        resolvedEntities: allEntities,
-        risks: [],
       });
     }
 
-    return result;
+    return indexed
+      .sort((a, b) => a.originalIndex - b.originalIndex)
+      .map((e) => e.action);
   }
 
   private buildDescription(

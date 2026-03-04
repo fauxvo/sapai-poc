@@ -288,6 +288,82 @@ describe('PlanBuilder', () => {
     expect(plan.intents[0].apiCall.method).toBe('DELETE');
   });
 
+  it('falls back to standalone deletes when an item path has no numeric ID', () => {
+    // Simulate a hallucinated alphanumeric item ID that produces a path
+    // like /items/ABC — the regex won't match, so consolidation should
+    // bail out and keep both actions standalone.
+    const plan = builder.build([
+      {
+        intent: {
+          intentId: 'DELETE_PO_ITEM',
+          confidence: 0.95,
+          extractedFields: {
+            poNumber: '4500002155',
+            itemIdentifier: '10',
+            itemId: '10',
+          },
+        },
+        resolvedEntities: [],
+      },
+      {
+        intent: {
+          intentId: 'DELETE_PO_ITEM',
+          confidence: 0.95,
+          extractedFields: {
+            poNumber: '4500002155',
+            itemIdentifier: 'ABC',
+            itemId: 'ABC', // non-numeric — path will be /items/ABC
+          },
+        },
+        resolvedEntities: [],
+      },
+    ]);
+
+    // Should NOT consolidate — both remain standalone DELETE_PO_ITEM
+    const deleteActions = plan.intents.filter(
+      (a) => a.intentId === 'DELETE_PO_ITEM',
+    );
+    expect(deleteActions).toHaveLength(2);
+    expect(plan.intents.find((a) => a.intentId === 'BATCH_DELETE_PO_ITEMS')).toBeUndefined();
+  });
+
+  it('falls back to standalone updates when an item path has no numeric ID', () => {
+    const plan = builder.build([
+      {
+        intent: {
+          intentId: 'UPDATE_PO_ITEM',
+          confidence: 0.9,
+          extractedFields: {
+            poNumber: '4500002155',
+            itemIdentifier: '10',
+            itemId: '10',
+            quantity: 50,
+          },
+        },
+        resolvedEntities: [],
+      },
+      {
+        intent: {
+          intentId: 'UPDATE_PO_ITEM',
+          confidence: 0.9,
+          extractedFields: {
+            poNumber: '4500002155',
+            itemIdentifier: 'XYZ',
+            itemId: 'XYZ', // non-numeric
+            quantity: 20,
+          },
+        },
+        resolvedEntities: [],
+      },
+    ]);
+
+    const updateActions = plan.intents.filter(
+      (a) => a.intentId === 'UPDATE_PO_ITEM',
+    );
+    expect(updateActions).toHaveLength(2);
+    expect(plan.intents.find((a) => a.intentId === 'BATCH_UPDATE_PO_ITEMS')).toBeUndefined();
+  });
+
   it('strips restricted fields from plan body', () => {
     const plan = builder.build([
       {
@@ -340,6 +416,108 @@ describe('PlanBuilder', () => {
       plant: '1710',
       description: 'Updated forks',
     });
+  });
+
+  it('preserves relative order when consolidating deletes among other actions', () => {
+    // Regression: batch groups were appended to the end, breaking ordering.
+    // Plan: [DELETE_ITEM_A, UPDATE_HEADER, DELETE_ITEM_B]
+    // After sort (reads→writes→deletes): deletes come last anyway, but the
+    // header update should stay between them if the category sort places it
+    // before deletes.  With same-PO deletes the batch should land where the
+    // first delete was — NOT after the header update.
+    const plan = builder.build([
+      {
+        intent: {
+          intentId: 'DELETE_PO_ITEM',
+          confidence: 0.95,
+          extractedFields: {
+            poNumber: '4500002155',
+            itemIdentifier: '10',
+            itemId: '10',
+          },
+        },
+        resolvedEntities: [],
+      },
+      {
+        intent: {
+          intentId: 'UPDATE_PO_HEADER',
+          confidence: 0.9,
+          extractedFields: {
+            poNumber: '4500002155',
+            paymentTerms: 'NT30',
+          },
+        },
+        resolvedEntities: [],
+      },
+      {
+        intent: {
+          intentId: 'DELETE_PO_ITEM',
+          confidence: 0.95,
+          extractedFields: {
+            poNumber: '4500002155',
+            itemIdentifier: '20',
+            itemId: '20',
+          },
+        },
+        resolvedEntities: [],
+      },
+    ]);
+
+    // After category sort: UPDATE_HEADER (update=2) before DELETEs (delete=3)
+    // After consolidation: [UPDATE_HEADER, BATCH_DELETE]
+    // The batch delete should come AFTER the header update (preserving the
+    // position of the first delete relative to non-delete actions).
+    const ids = plan.intents.map((a) => a.intentId);
+    expect(ids).toEqual(['UPDATE_PO_HEADER', 'BATCH_DELETE_PO_ITEMS']);
+  });
+
+  it('preserves relative order when consolidating updates among other actions', () => {
+    const plan = builder.build([
+      {
+        intent: {
+          intentId: 'UPDATE_PO_ITEM',
+          confidence: 0.9,
+          extractedFields: {
+            poNumber: '4500002155',
+            itemIdentifier: '10',
+            itemId: '10',
+            quantity: 50,
+          },
+        },
+        resolvedEntities: [],
+      },
+      {
+        intent: {
+          intentId: 'DELETE_PO_ITEM',
+          confidence: 0.95,
+          extractedFields: {
+            poNumber: '4500002155',
+            itemIdentifier: '30',
+            itemId: '30',
+          },
+        },
+        resolvedEntities: [],
+      },
+      {
+        intent: {
+          intentId: 'UPDATE_PO_ITEM',
+          confidence: 0.9,
+          extractedFields: {
+            poNumber: '4500002155',
+            itemIdentifier: '20',
+            itemId: '20',
+            plant: '1710',
+          },
+        },
+        resolvedEntities: [],
+      },
+    ]);
+
+    // After category sort: updates (2) before deletes (3)
+    // Consolidation should produce [BATCH_UPDATE, DELETE_PO_ITEM]
+    // NOT [DELETE_PO_ITEM, BATCH_UPDATE] (the old buggy order)
+    const ids = plan.intents.map((a) => a.intentId);
+    expect(ids).toEqual(['BATCH_UPDATE_PO_ITEMS', 'DELETE_PO_ITEM']);
   });
 
   it('generates a summary from action descriptions', () => {

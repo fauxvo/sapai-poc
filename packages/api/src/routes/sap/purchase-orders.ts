@@ -275,6 +275,12 @@ const updateItemRoute = createRoute({
   path: '/purchase-orders/{id}/items/{itemId}',
   tags: ['Purchase Orders'],
   summary: 'Update purchase order item',
+  description:
+    'Updates item-level fields on a PO line item. ' +
+    'Quantity accepts 0 but SAP behaviour varies by document type — ' +
+    'some treat zero-quantity as a soft-deletion signal. ' +
+    'The agent layer warns via the ZERO_QUANTITY guardrail, but direct ' +
+    'REST callers should verify the intended effect before sending 0.',
   request: {
     params: z.object({
       id: z.string().min(1),
@@ -344,6 +350,8 @@ const batchUpdateItemsRoute = createRoute({
     'Updates multiple PO line items in a single OData $batch request. ' +
     'Supports item-level fields only (quantity, plant, description). ' +
     'Price changes are not allowed — prices are negotiated contract terms. ' +
+    'Quantity accepts 0 but SAP behaviour varies by document type — ' +
+    'some treat zero-quantity as a soft-deletion signal (see updateItem). ' +
     'Each item is sent in its own changeset for partial-success semantics.',
   request: {
     params: z.object({ id: z.string().min(1) }),

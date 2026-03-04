@@ -47,6 +47,11 @@ export const UpdatePOHeaderInputSchema = z.object({
 });
 
 export const UpdatePOItemInputSchema = z.object({
+  // Intentionally nonnegative (allows 0). SAP behaviour for quantity = 0
+  // varies by document type: some PO types treat it as a soft-deletion
+  // signal, others raise a hard error. The agent layer's ZERO_QUANTITY
+  // guardrail warns before sending, but direct REST callers bypass that
+  // guardrail — use with caution.
   quantity: z.number().nonnegative().optional(),
   plant: z.string().optional(),
   description: z.string().optional(),
@@ -104,6 +109,7 @@ export type BatchDeleteResult = z.infer<typeof BatchDeleteResultSchema>;
 
 export const BatchUpdateItemInputSchema = z.object({
   itemNumber: z.string().min(1),
+  // See UpdatePOItemInputSchema.quantity for zero-quantity SAP caveats.
   quantity: z.number().nonnegative().optional(),
   plant: z.string().optional(),
   description: z.string().optional(),

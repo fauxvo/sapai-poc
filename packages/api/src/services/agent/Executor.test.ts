@@ -967,6 +967,44 @@ describe('Executor', () => {
     });
   });
 
+  it('does not mutate the original plan object when stripping fields', async () => {
+    const poService = createMockPOService();
+    const auditLogger = createMockAuditLogger();
+    const executor = new Executor({ poService, auditLogger });
+
+    const originalItems = [
+      { itemNumber: '20', quantity: 75, netPrice: 50 },
+      { itemNumber: '30', quantity: 20, badField: 'x' },
+    ];
+    const plan: ExecutionPlan = {
+      planId: 'plan_nomutate',
+      createdAt: new Date().toISOString(),
+      requiresApproval: true,
+      summary: 'Verify no mutation',
+      intents: [
+        {
+          intentId: 'BATCH_UPDATE_PO_ITEMS',
+          description: 'Update items',
+          apiCall: {
+            method: 'POST',
+            path: '/sap/purchase-orders/4500000001/items/batch-update',
+            body: { items: originalItems },
+          },
+          resolvedEntities: [],
+          risks: [],
+        },
+      ],
+    };
+
+    await executor.execute(plan);
+
+    // Original item objects must still have their injected fields
+    expect(originalItems[0]).toHaveProperty('netPrice', 50);
+    expect(originalItems[1]).toHaveProperty('badField', 'x');
+    // Original body must still reference the same items array
+    expect(plan.intents[0].apiCall.body!.items).toBe(originalItems);
+  });
+
   it('strips unknown field names from UPDATE_PO_ITEM body', async () => {
     const poService = createMockPOService();
     const auditLogger = createMockAuditLogger();
