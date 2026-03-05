@@ -117,7 +117,9 @@ app.get(
 );
 
 // Serve dashboard static assets (production builds from packages/dashboard/dist)
-const dashboardRoot = new URL('../../dashboard/dist', import.meta.url).pathname;
+const dashboardRoot =
+  process.env.DASHBOARD_DIST_PATH ??
+  new URL('../../dashboard/dist', import.meta.url).pathname;
 app.use('/assets/*', serveStatic({ root: dashboardRoot }));
 app.use('/favicon.ico', serveStatic({ root: dashboardRoot }));
 
@@ -130,13 +132,13 @@ app.use('*', async (c, next) => {
     path.startsWith('/sap') ||
     path.startsWith('/reference') ||
     path.startsWith('/health') ||
-    path.startsWith('/openapi.json') ||
+    path === '/openapi.json' ||
     path.startsWith('/docs')
   ) {
     return next();
   }
   // Serve dashboard index.html for all other routes
-  return serveStatic({ root: dashboardRoot, path: '/index.html' })(c, next);
+  return serveStatic({ root: dashboardRoot, path: 'index.html' })(c, next);
 });
 
 // Global not-found handler (API routes that don't match)
