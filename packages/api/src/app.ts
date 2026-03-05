@@ -1,6 +1,9 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
+import { serveStatic } from 'hono/bun';
 import { apiReference } from '@scalar/hono-api-reference';
 import * as HttpStatusCodes from 'stoker/http-status-codes';
 import { sapHealthApp } from './routes/sap/health.js';
@@ -115,7 +118,43 @@ app.get(
   }),
 );
 
-// Global not-found handler
+// Serve dashboard static assets (production builds from packages/dashboard/dist).
+// DASHBOARD_DIST_PATH is a server-controlled env var, not user input.
+// Validate it points to a path containing index.html to catch misconfig.
+const dashboardRoot = (() => {
+  const p =
+    process.env.DASHBOARD_DIST_PATH ??
+    new URL('../../dashboard/dist', import.meta.url).pathname;
+  if (p && existsSync(path.join(p, 'index.html'))) return path.resolve(p);
+  log.warn('Dashboard dist not found, static serving disabled', { path: p });
+  return null;
+})();
+if (dashboardRoot) {
+  app.use('/assets/*', serveStatic({ root: dashboardRoot }));
+  app.use('/favicon.ico', serveStatic({ root: dashboardRoot }));
+
+  // SPA fallback — serve index.html for non-API routes (client-side routing)
+  const serveIndex = serveStatic({ root: dashboardRoot, path: 'index.html' });
+  app.use('*', async (c, next) => {
+    const reqPath = c.req.path;
+    // Skip API/SAP/infra routes — let them hit the not-found handler
+    if (
+      reqPath.startsWith('/api') ||
+      reqPath.startsWith('/sap') ||
+      reqPath.startsWith('/assets') ||
+      reqPath.startsWith('/reference') ||
+      reqPath.startsWith('/health') ||
+      reqPath === '/openapi.json' ||
+      reqPath.startsWith('/docs') ||
+      reqPath === '/favicon.ico'
+    ) {
+      return next();
+    }
+    return serveIndex(c, next);
+  });
+}
+
+// Global not-found handler (API routes that don't match)
 app.notFound((c) => {
   return c.json(
     { message: `Not Found - ${c.req.path}` },
