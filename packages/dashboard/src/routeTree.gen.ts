@@ -9,160 +9,215 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as AgentRouteImport } from './routes/agent'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as AgentIndexRouteImport } from './routes/agent.index'
-import { Route as AgentIntentsRouteImport } from './routes/agent.intents'
-import { Route as AgentHistoryRouteImport } from './routes/agent.history'
-import { Route as AgentRunIdRouteImport } from './routes/agent.run.$id'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
+import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedAgentRouteImport } from './routes/_authenticated/agent'
+import { Route as AuthenticatedAgentIndexRouteImport } from './routes/_authenticated/agent.index'
+import { Route as AuthenticatedAgentIntentsRouteImport } from './routes/_authenticated/agent.intents'
+import { Route as AuthenticatedAgentHistoryRouteImport } from './routes/_authenticated/agent.history'
+import { Route as AuthenticatedAgentRunIdRouteImport } from './routes/_authenticated/agent.run.$id'
 
-const AgentRoute = AgentRouteImport.update({
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedRoute = AuthenticatedRouteImport.update({
+  id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedAgentRoute = AuthenticatedAgentRouteImport.update({
   id: '/agent',
   path: '/agent',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRoute,
 } as any)
-const IndexRoute = IndexRouteImport.update({
+const AuthenticatedAgentIndexRoute = AuthenticatedAgentIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedAgentRoute,
 } as any)
-const AgentIndexRoute = AgentIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AgentRoute,
-} as any)
-const AgentIntentsRoute = AgentIntentsRouteImport.update({
-  id: '/intents',
-  path: '/intents',
-  getParentRoute: () => AgentRoute,
-} as any)
-const AgentHistoryRoute = AgentHistoryRouteImport.update({
-  id: '/history',
-  path: '/history',
-  getParentRoute: () => AgentRoute,
-} as any)
-const AgentRunIdRoute = AgentRunIdRouteImport.update({
+const AuthenticatedAgentIntentsRoute =
+  AuthenticatedAgentIntentsRouteImport.update({
+    id: '/intents',
+    path: '/intents',
+    getParentRoute: () => AuthenticatedAgentRoute,
+  } as any)
+const AuthenticatedAgentHistoryRoute =
+  AuthenticatedAgentHistoryRouteImport.update({
+    id: '/history',
+    path: '/history',
+    getParentRoute: () => AuthenticatedAgentRoute,
+  } as any)
+const AuthenticatedAgentRunIdRoute = AuthenticatedAgentRunIdRouteImport.update({
   id: '/run/$id',
   path: '/run/$id',
-  getParentRoute: () => AgentRoute,
+  getParentRoute: () => AuthenticatedAgentRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/agent': typeof AgentRouteWithChildren
-  '/agent/history': typeof AgentHistoryRoute
-  '/agent/intents': typeof AgentIntentsRoute
-  '/agent/': typeof AgentIndexRoute
-  '/agent/run/$id': typeof AgentRunIdRoute
+  '/': typeof AuthenticatedIndexRoute
+  '/login': typeof LoginRoute
+  '/agent': typeof AuthenticatedAgentRouteWithChildren
+  '/agent/history': typeof AuthenticatedAgentHistoryRoute
+  '/agent/intents': typeof AuthenticatedAgentIntentsRoute
+  '/agent/': typeof AuthenticatedAgentIndexRoute
+  '/agent/run/$id': typeof AuthenticatedAgentRunIdRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/agent/history': typeof AgentHistoryRoute
-  '/agent/intents': typeof AgentIntentsRoute
-  '/agent': typeof AgentIndexRoute
-  '/agent/run/$id': typeof AgentRunIdRoute
+  '/login': typeof LoginRoute
+  '/': typeof AuthenticatedIndexRoute
+  '/agent/history': typeof AuthenticatedAgentHistoryRoute
+  '/agent/intents': typeof AuthenticatedAgentIntentsRoute
+  '/agent': typeof AuthenticatedAgentIndexRoute
+  '/agent/run/$id': typeof AuthenticatedAgentRunIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/agent': typeof AgentRouteWithChildren
-  '/agent/history': typeof AgentHistoryRoute
-  '/agent/intents': typeof AgentIntentsRoute
-  '/agent/': typeof AgentIndexRoute
-  '/agent/run/$id': typeof AgentRunIdRoute
+  '/_authenticated': typeof AuthenticatedRouteWithChildren
+  '/login': typeof LoginRoute
+  '/_authenticated/agent': typeof AuthenticatedAgentRouteWithChildren
+  '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/agent/history': typeof AuthenticatedAgentHistoryRoute
+  '/_authenticated/agent/intents': typeof AuthenticatedAgentIntentsRoute
+  '/_authenticated/agent/': typeof AuthenticatedAgentIndexRoute
+  '/_authenticated/agent/run/$id': typeof AuthenticatedAgentRunIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/login'
     | '/agent'
     | '/agent/history'
     | '/agent/intents'
     | '/agent/'
     | '/agent/run/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/agent/history' | '/agent/intents' | '/agent' | '/agent/run/$id'
-  id:
-    | '__root__'
+  to:
+    | '/login'
     | '/'
-    | '/agent'
     | '/agent/history'
     | '/agent/intents'
-    | '/agent/'
+    | '/agent'
     | '/agent/run/$id'
+  id:
+    | '__root__'
+    | '/_authenticated'
+    | '/login'
+    | '/_authenticated/agent'
+    | '/_authenticated/'
+    | '/_authenticated/agent/history'
+    | '/_authenticated/agent/intents'
+    | '/_authenticated/agent/'
+    | '/_authenticated/agent/run/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  AgentRoute: typeof AgentRouteWithChildren
+  AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
+  LoginRoute: typeof LoginRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/agent': {
-      id: '/agent'
-      path: '/agent'
-      fullPath: '/agent'
-      preLoaderRoute: typeof AgentRouteImport
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
+    '/_authenticated': {
+      id: '/_authenticated'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthenticatedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/': {
+      id: '/_authenticated/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
     }
-    '/agent/': {
-      id: '/agent/'
+    '/_authenticated/agent': {
+      id: '/_authenticated/agent'
+      path: '/agent'
+      fullPath: '/agent'
+      preLoaderRoute: typeof AuthenticatedAgentRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/agent/': {
+      id: '/_authenticated/agent/'
       path: '/'
       fullPath: '/agent/'
-      preLoaderRoute: typeof AgentIndexRouteImport
-      parentRoute: typeof AgentRoute
+      preLoaderRoute: typeof AuthenticatedAgentIndexRouteImport
+      parentRoute: typeof AuthenticatedAgentRoute
     }
-    '/agent/intents': {
-      id: '/agent/intents'
+    '/_authenticated/agent/intents': {
+      id: '/_authenticated/agent/intents'
       path: '/intents'
       fullPath: '/agent/intents'
-      preLoaderRoute: typeof AgentIntentsRouteImport
-      parentRoute: typeof AgentRoute
+      preLoaderRoute: typeof AuthenticatedAgentIntentsRouteImport
+      parentRoute: typeof AuthenticatedAgentRoute
     }
-    '/agent/history': {
-      id: '/agent/history'
+    '/_authenticated/agent/history': {
+      id: '/_authenticated/agent/history'
       path: '/history'
       fullPath: '/agent/history'
-      preLoaderRoute: typeof AgentHistoryRouteImport
-      parentRoute: typeof AgentRoute
+      preLoaderRoute: typeof AuthenticatedAgentHistoryRouteImport
+      parentRoute: typeof AuthenticatedAgentRoute
     }
-    '/agent/run/$id': {
-      id: '/agent/run/$id'
+    '/_authenticated/agent/run/$id': {
+      id: '/_authenticated/agent/run/$id'
       path: '/run/$id'
       fullPath: '/agent/run/$id'
-      preLoaderRoute: typeof AgentRunIdRouteImport
-      parentRoute: typeof AgentRoute
+      preLoaderRoute: typeof AuthenticatedAgentRunIdRouteImport
+      parentRoute: typeof AuthenticatedAgentRoute
     }
   }
 }
 
-interface AgentRouteChildren {
-  AgentHistoryRoute: typeof AgentHistoryRoute
-  AgentIntentsRoute: typeof AgentIntentsRoute
-  AgentIndexRoute: typeof AgentIndexRoute
-  AgentRunIdRoute: typeof AgentRunIdRoute
+interface AuthenticatedAgentRouteChildren {
+  AuthenticatedAgentHistoryRoute: typeof AuthenticatedAgentHistoryRoute
+  AuthenticatedAgentIntentsRoute: typeof AuthenticatedAgentIntentsRoute
+  AuthenticatedAgentIndexRoute: typeof AuthenticatedAgentIndexRoute
+  AuthenticatedAgentRunIdRoute: typeof AuthenticatedAgentRunIdRoute
 }
 
-const AgentRouteChildren: AgentRouteChildren = {
-  AgentHistoryRoute: AgentHistoryRoute,
-  AgentIntentsRoute: AgentIntentsRoute,
-  AgentIndexRoute: AgentIndexRoute,
-  AgentRunIdRoute: AgentRunIdRoute,
+const AuthenticatedAgentRouteChildren: AuthenticatedAgentRouteChildren = {
+  AuthenticatedAgentHistoryRoute: AuthenticatedAgentHistoryRoute,
+  AuthenticatedAgentIntentsRoute: AuthenticatedAgentIntentsRoute,
+  AuthenticatedAgentIndexRoute: AuthenticatedAgentIndexRoute,
+  AuthenticatedAgentRunIdRoute: AuthenticatedAgentRunIdRoute,
 }
 
-const AgentRouteWithChildren = AgentRoute._addFileChildren(AgentRouteChildren)
+const AuthenticatedAgentRouteWithChildren =
+  AuthenticatedAgentRoute._addFileChildren(AuthenticatedAgentRouteChildren)
+
+interface AuthenticatedRouteChildren {
+  AuthenticatedAgentRoute: typeof AuthenticatedAgentRouteWithChildren
+  AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+}
+
+const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
+  AuthenticatedAgentRoute: AuthenticatedAgentRouteWithChildren,
+  AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+}
+
+const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
+  AuthenticatedRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  AgentRoute: AgentRouteWithChildren,
+  AuthenticatedRoute: AuthenticatedRouteWithChildren,
+  LoginRoute: LoginRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
