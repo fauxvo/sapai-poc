@@ -474,6 +474,7 @@ export class AgentOrchestrator {
     context: AgentConversationContext | undefined,
     conversationId: string,
     userId?: string,
+    runId?: string,
   ): Promise<
     ParseResult & {
       costEstimate?: {
@@ -522,6 +523,7 @@ export class AgentOrchestrator {
 
     await this.deps.auditLogger.log({
       conversationId,
+      runId,
       phase: 'parse',
       input: { message },
       output: parseResult,
@@ -955,6 +957,7 @@ export class AgentOrchestrator {
 
     await this.deps.auditLogger.log({
       conversationId: run.conversationId ?? undefined,
+      runId,
       phase: 'approve',
       input: { runId, approved },
       output: null,
@@ -1347,6 +1350,7 @@ export class AgentOrchestrator {
               context ?? undefined,
               conversationId ?? '',
               run.userId ?? undefined,
+              runId,
             );
 
             const { costEstimate } = parseResult;
@@ -1982,6 +1986,7 @@ export class AgentOrchestrator {
             const executionResult = await this.deps.executor.execute(
               plan,
               conversationId ?? '',
+              runId,
             );
 
             if (plan.planId) {

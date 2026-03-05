@@ -10,6 +10,7 @@ export class AuditLogger {
 
   async log(entry: {
     conversationId?: string;
+    runId?: string;
     planId?: string;
     phase: AuditPhase;
     input: unknown;
@@ -26,6 +27,7 @@ export class AuditLogger {
     await this.db.insert(auditLog).values({
       id,
       conversationId: entry.conversationId,
+      runId: entry.runId,
       planId: entry.planId,
       phase: entry.phase,
       input:
@@ -48,6 +50,7 @@ export class AuditLogger {
       id,
       timestamp: now,
       conversationId: entry.conversationId,
+      runId: entry.runId,
       planId: entry.planId,
       phase: entry.phase,
       input: entry.input,
@@ -59,6 +62,7 @@ export class AuditLogger {
 
   async getEntries(filters?: {
     conversationId?: string;
+    runId?: string;
     phase?: AuditPhase;
     startDate?: string;
     endDate?: string;
@@ -69,6 +73,9 @@ export class AuditLogger {
 
     if (filters?.conversationId) {
       conditions.push(eq(auditLog.conversationId, filters.conversationId));
+    }
+    if (filters?.runId) {
+      conditions.push(eq(auditLog.runId, filters.runId));
     }
     if (filters?.phase) {
       conditions.push(eq(auditLog.phase, filters.phase));
@@ -100,6 +107,10 @@ export class AuditLogger {
       output: r.output ? JSON.parse(r.output) : null,
       userId: r.userId ?? undefined,
       durationMs: r.durationMs ?? 0,
+      runId: r.runId ?? undefined,
+      inputTokens: r.inputTokens ?? undefined,
+      outputTokens: r.outputTokens ?? undefined,
+      estimatedCost: r.estimatedCost ?? undefined,
     }));
   }
 

@@ -12,11 +12,14 @@ const historyRoute = createRoute({
   request: {
     query: z.object({
       conversationId: z.string().optional(),
+      runId: z.string().optional(),
       phase: z
         .enum([
+          'decompose',
           'parse',
           'validate',
           'resolve',
+          'guard',
           'plan',
           'approve',
           'execute',
@@ -44,6 +47,10 @@ const historyRoute = createRoute({
             output: z.unknown(),
             userId: z.string().optional(),
             durationMs: z.number(),
+            runId: z.string().optional(),
+            inputTokens: z.number().optional(),
+            outputTokens: z.number().optional(),
+            estimatedCost: z.number().optional(),
           }),
         ),
       }),

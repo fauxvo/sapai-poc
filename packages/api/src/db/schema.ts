@@ -131,6 +131,7 @@ export const auditLog = sqliteTable(
   },
   (table) => [
     index('audit_log_conversation_id_idx').on(table.conversationId),
+    index('audit_log_run_id_idx').on(table.runId),
     index('audit_log_phase_idx').on(table.phase),
     index('audit_log_created_at_idx').on(table.createdAt),
   ],

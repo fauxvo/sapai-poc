@@ -3,7 +3,10 @@ import { getAuditHistory } from '../api';
 
 export function useAuditHistory(params?: {
   conversationId?: string;
+  runId?: string;
   phase?: string;
+  startDate?: string;
+  endDate?: string;
   limit?: number;
   offset?: number;
 }) {
