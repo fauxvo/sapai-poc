@@ -1,8 +1,9 @@
-import { eq, desc, and, lt, isNull, inArray } from 'drizzle-orm';
+import { eq, desc, and, lt, isNull, inArray, sql, gte } from 'drizzle-orm';
 import { db as defaultDb, type DB } from '../../db/index.js';
-import { pipelineRuns, pipelineStages } from '../../db/schema.js';
+import { pipelineRuns, pipelineStages, auditLog } from '../../db/schema.js';
 import { createLogger } from '../../utils/logger.js';
 import type {
+  DashboardStats,
   PipelineRun,
   PipelineStageRecord,
   PipelineProgressItem,
@@ -362,6 +363,161 @@ export class PipelineRunStore {
       );
 
     return staleRows.map((r) => this.toRun(r));
+  }
+
+  async getStats(): Promise<DashboardStats> {
+    // KPI aggregates from pipeline_runs
+    const runStats = this.db
+      .select({
+        totalRuns: sql<number>`count(*)`,
+        completedRuns:
+          sql<number>`sum(case when ${pipelineRuns.status} = 'completed' then 1 else 0 end)`,
+        failedRuns:
+          sql<number>`sum(case when ${pipelineRuns.status} = 'failed' then 1 else 0 end)`,
+        avgDurationMs:
+          sql<number>`avg(case when ${pipelineRuns.durationMs} is not null then ${pipelineRuns.durationMs} end)`,
+      })
+      .from(pipelineRuns)
+      .get();
+
+    const totalRuns = runStats?.totalRuns ?? 0;
+    const completedRuns = runStats?.completedRuns ?? 0;
+    const failedRuns = runStats?.failedRuns ?? 0;
+    const avgDurationMs = Math.round(runStats?.avgDurationMs ?? 0);
+    const successRate =
+      totalRuns > 0 ? Math.round((completedRuns / totalRuns) * 100) : 0;
+
+    // Token/cost sums from audit_log
+    const tokenStats = this.db
+      .select({
+        totalInputTokens: sql<number>`coalesce(sum(${auditLog.inputTokens}), 0)`,
+        totalOutputTokens:
+          sql<number>`coalesce(sum(${auditLog.outputTokens}), 0)`,
+        totalCost: sql<number>`coalesce(sum(${auditLog.estimatedCost}), 0)`,
+      })
+      .from(auditLog)
+      .get();
+
+    const totalTokens =
+      (tokenStats?.totalInputTokens ?? 0) +
+      (tokenStats?.totalOutputTokens ?? 0);
+    const totalCost = tokenStats?.totalCost ?? 0;
+
+    // Runs by day (last 14 days)
+    const fourteenDaysAgo = new Date(
+      Date.now() - 14 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    const runsByDayRows = this.db
+      .select({
+        date: sql<string>`date(${pipelineRuns.createdAt})`,
+        completed:
+          sql<number>`sum(case when ${pipelineRuns.status} = 'completed' then 1 else 0 end)`,
+        failed:
+          sql<number>`sum(case when ${pipelineRuns.status} = 'failed' then 1 else 0 end)`,
+        total: sql<number>`count(*)`,
+      })
+      .from(pipelineRuns)
+      .where(gte(pipelineRuns.createdAt, fourteenDaysAgo))
+      .groupBy(sql`date(${pipelineRuns.createdAt})`)
+      .orderBy(sql`date(${pipelineRuns.createdAt})`)
+      .all();
+
+    const runsByDay = runsByDayRows.map((r) => ({
+      date: r.date,
+      completed: r.completed ?? 0,
+      failed: r.failed ?? 0,
+      total: r.total ?? 0,
+    }));
+
+    // Intent usage from audit_log parse phase
+    // TODO: migrate to a dedicated intent_usage table for O(1) aggregation
+    const intentRows = this.db
+      .select({
+        output: auditLog.output,
+      })
+      .from(auditLog)
+      .where(eq(auditLog.phase, 'parse'))
+      .orderBy(desc(auditLog.createdAt))
+      .limit(1000)
+      .all();
+
+    const intentCounts = new Map<string, number>();
+    for (const row of intentRows) {
+      if (!row.output) continue;
+      try {
+        const parsed = JSON.parse(row.output) as {
+          intents?: Array<{ intentId: string }>;
+        };
+        if (parsed.intents) {
+          for (const intent of parsed.intents) {
+            intentCounts.set(
+              intent.intentId,
+              (intentCounts.get(intent.intentId) ?? 0) + 1,
+            );
+          }
+        }
+      } catch {
+        // skip malformed output
+      }
+    }
+    const intentUsage = Array.from(intentCounts.entries())
+      .map(([intentId, count]) => ({ intentId, count }))
+      .sort((a, b) => b.count - a.count);
+
+    // Stage performance
+    const stageRows = this.db
+      .select({
+        stage: pipelineStages.stage,
+        avgDurationMs:
+          sql<number>`avg(case when ${pipelineStages.durationMs} is not null then ${pipelineStages.durationMs} end)`,
+        failCount:
+          sql<number>`sum(case when ${pipelineStages.status} = 'failed' then 1 else 0 end)`,
+      })
+      .from(pipelineStages)
+      .groupBy(pipelineStages.stage)
+      .orderBy(sql`min(${pipelineStages.order})`)
+      .all();
+
+    const stagePerformance = stageRows.map((r) => ({
+      stage: r.stage,
+      avgDurationMs: Math.round(r.avgDurationMs ?? 0),
+      failCount: r.failCount ?? 0,
+    }));
+
+    // Recent failures (last 5)
+    const failedStages = this.db
+      .select({
+        runId: pipelineStages.runId,
+        error: pipelineStages.error,
+        stage: pipelineStages.stage,
+        completedAt: pipelineStages.completedAt,
+      })
+      .from(pipelineStages)
+      .where(eq(pipelineStages.status, 'failed'))
+      .orderBy(desc(pipelineStages.completedAt))
+      .limit(5)
+      .all();
+
+    const recentFailures = failedStages.map((r) => ({
+      runId: r.runId,
+      error: r.error ?? 'Unknown error',
+      stage: r.stage,
+      createdAt: r.completedAt ?? '',
+    }));
+
+    return {
+      totalRuns,
+      completedRuns,
+      failedRuns,
+      successRate,
+      avgDurationMs,
+      totalTokens,
+      totalCost,
+      runsByDay,
+      intentUsage,
+      stagePerformance,
+      recentFailures,
+    };
   }
 
   private toRun(row: typeof pipelineRuns.$inferSelect): PipelineRun {

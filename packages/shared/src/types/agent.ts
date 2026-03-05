@@ -249,6 +249,40 @@ export interface AuditLogEntry {
   output: unknown;
   userId?: string;
   durationMs: number;
+  runId?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  estimatedCost?: number;
+}
+
+// --- Dashboard Stats ---
+
+export interface DashboardStats {
+  totalRuns: number;
+  completedRuns: number;
+  failedRuns: number;
+  successRate: number;
+  avgDurationMs: number;
+  totalTokens: number;
+  totalCost: number;
+  runsByDay: Array<{
+    date: string;
+    completed: number;
+    failed: number;
+    total: number;
+  }>;
+  intentUsage: Array<{ intentId: string; count: number }>;
+  stagePerformance: Array<{
+    stage: string;
+    avgDurationMs: number;
+    failCount: number;
+  }>;
+  recentFailures: Array<{
+    runId: string;
+    error: string;
+    stage: string;
+    createdAt: string;
+  }>;
 }
 
 // --- API Request/Response Shapes ---

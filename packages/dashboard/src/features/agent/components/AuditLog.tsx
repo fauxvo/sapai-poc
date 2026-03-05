@@ -1,12 +1,15 @@
 import { useState, useMemo } from 'react';
 import { useAuditHistory } from '../hooks/useAuditHistory';
 import { useIntents } from '../hooks/useAgent';
+import { useSearch, useNavigate } from '@tanstack/react-router';
 import type { AuditLogEntry, IntentDefinition } from '@sapai/shared';
 
 const PHASE_COLORS: Record<string, string> = {
+  decompose: 'bg-indigo-100 text-indigo-700',
   parse: 'bg-blue-100 text-blue-700',
   validate: 'bg-purple-100 text-purple-700',
   resolve: 'bg-cyan-100 text-cyan-700',
+  guard: 'bg-orange-100 text-orange-700',
   plan: 'bg-amber-100 text-amber-700',
   approve: 'bg-green-100 text-green-700',
   execute: 'bg-emerald-100 text-emerald-700',
@@ -14,18 +17,58 @@ const PHASE_COLORS: Record<string, string> = {
 };
 
 const PHASES = [
+  'decompose',
   'parse',
   'validate',
   'resolve',
+  'guard',
   'plan',
   'approve',
   'execute',
   'error',
 ] as const;
 
+type DatePreset = 'today' | '7d' | '30d' | 'all';
+
+function getDateRange(preset: DatePreset): {
+  startDate?: string;
+  endDate?: string;
+} {
+  if (preset === 'all') return {};
+  const now = new Date();
+  const end = now.toISOString();
+  if (preset === 'today') {
+    const start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+    return { startDate: start.toISOString(), endDate: end };
+  }
+  const days = preset === '7d' ? 7 : 30;
+  const start = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+  return { startDate: start.toISOString(), endDate: end };
+}
+
+function formatTokens(input?: number, output?: number): string {
+  if (input == null && output == null) return '-';
+  return `${(input ?? 0).toLocaleString()} / ${(output ?? 0).toLocaleString()}`;
+}
+
+function formatCost(cost?: number): string {
+  if (cost == null) return '-';
+  if (cost === 0) return '$0.00';
+  if (cost < 0.01) return `$${cost.toFixed(4)}`;
+  return `$${cost.toFixed(2)}`;
+}
+
 export function AuditLog() {
   const [phaseFilter, setPhaseFilter] = useState<string | undefined>();
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+
+  const search = useSearch({ strict: false }) as Record<string, unknown>;
+  const runIdFilter = (search?.runId as string) || undefined;
+  const navigate = useNavigate();
+
+  const dateRange = getDateRange(datePreset);
 
   const {
     data: entries = [],
@@ -33,6 +76,9 @@ export function AuditLog() {
     error,
   } = useAuditHistory({
     phase: phaseFilter,
+    runId: runIdFilter,
+    startDate: dateRange.startDate,
+    endDate: dateRange.endDate,
     limit: 100,
   });
   const { data: intents = [] } = useIntents();
@@ -40,6 +86,30 @@ export function AuditLog() {
     () => new Map(intents.map((i) => [i.id, i])),
     [intents],
   );
+
+  // Summary stats computed from current entries
+  const summary = useMemo(() => {
+    const totalEntries = entries.length;
+    let totalInputTokens = 0;
+    let totalOutputTokens = 0;
+    let totalCost = 0;
+    let totalDuration = 0;
+    for (const e of entries) {
+      totalInputTokens += e.inputTokens ?? 0;
+      totalOutputTokens += e.outputTokens ?? 0;
+      totalCost += e.estimatedCost ?? 0;
+      totalDuration += e.durationMs ?? 0;
+    }
+    const avgDuration =
+      totalEntries > 0 ? Math.round(totalDuration / totalEntries) : 0;
+    return {
+      totalEntries,
+      totalInputTokens,
+      totalOutputTokens,
+      totalCost,
+      avgDuration,
+    };
+  }, [entries]);
 
   if (isLoading) {
     return (
@@ -60,9 +130,100 @@ export function AuditLog() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6">
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-gray-900">Audit Log</h2>
+    <div className="mx-auto max-w-6xl px-4 py-6">
+      {/* Run ID filter banner */}
+      {runIdFilter && (
+        <div className="mb-4 flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5">
+          <span className="text-sm text-blue-700">
+            Showing entries for run:{' '}
+            <span className="font-mono font-semibold">
+              {runIdFilter.slice(0, 8)}...
+            </span>
+          </span>
+          <button
+            onClick={() => {
+              navigate({ to: '/agent/history', search: { runId: undefined } });
+            }}
+            className="rounded bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700 hover:bg-blue-200"
+          >
+            Clear
+          </button>
+        </div>
+      )}
+
+      {/* Summary stats */}
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
+        <div className="rounded-lg border border-gray-200 bg-white px-3 py-2">
+          <p className="text-[10px] font-medium uppercase text-gray-400">
+            Entries
+          </p>
+          <p className="text-lg font-bold text-gray-900">
+            {summary.totalEntries}
+          </p>
+        </div>
+        <div className="rounded-lg border border-gray-200 bg-white px-3 py-2">
+          <p className="text-[10px] font-medium uppercase text-gray-400">
+            Input Tokens
+          </p>
+          <p className="text-lg font-bold text-gray-900">
+            {summary.totalInputTokens.toLocaleString()}
+          </p>
+        </div>
+        <div className="rounded-lg border border-gray-200 bg-white px-3 py-2">
+          <p className="text-[10px] font-medium uppercase text-gray-400">
+            Output Tokens
+          </p>
+          <p className="text-lg font-bold text-gray-900">
+            {summary.totalOutputTokens.toLocaleString()}
+          </p>
+        </div>
+        <div className="rounded-lg border border-gray-200 bg-white px-3 py-2">
+          <p className="text-[10px] font-medium uppercase text-gray-400">
+            Total Cost
+          </p>
+          <p className="text-lg font-bold text-gray-900">
+            {formatCost(summary.totalCost)}
+          </p>
+        </div>
+        <div className="rounded-lg border border-gray-200 bg-white px-3 py-2">
+          <p className="text-[10px] font-medium uppercase text-gray-400">
+            Avg Duration
+          </p>
+          <p className="text-lg font-bold text-gray-900">
+            {summary.avgDuration}ms
+          </p>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h2 className="text-lg font-semibold text-gray-900">Audit Log</h2>
+          {/* Date presets */}
+          <div className="flex gap-1">
+            {(
+              [
+                ['today', 'Today'],
+                ['7d', '7 days'],
+                ['30d', '30 days'],
+                ['all', 'All'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => setDatePreset(key)}
+                className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                  datePreset === key
+                    ? 'bg-gray-800 text-white'
+                    : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {/* Phase filter pills */}
         <div className="flex gap-1.5">
           <button
             onClick={() => setPhaseFilter(undefined)}
@@ -106,7 +267,8 @@ export function AuditLog() {
                 <th className="px-4 py-2.5">Time</th>
                 <th className="px-4 py-2.5">Phase</th>
                 <th className="px-4 py-2.5">Action</th>
-                <th className="px-4 py-2.5">Conversation</th>
+                <th className="px-4 py-2.5">Tokens</th>
+                <th className="px-4 py-2.5">Cost</th>
                 <th className="px-4 py-2.5">Duration</th>
                 <th className="px-4 py-2.5">Details</th>
               </tr>
@@ -506,6 +668,8 @@ function AuditRow({
   // One-line summary for the row (before expansion)
   const rowSummary = getRowSummary(entry, action);
 
+  const colSpan = 7;
+
   return (
     <>
       <tr
@@ -561,8 +725,11 @@ function AuditRow({
             <span className="text-xs text-gray-400">-</span>
           )}
         </td>
-        <td className="max-w-[160px] truncate px-4 py-2.5 font-mono text-xs text-gray-500">
-          {entry.conversationId ?? '-'}
+        <td className="whitespace-nowrap px-4 py-2.5 font-mono text-xs text-gray-500">
+          {formatTokens(entry.inputTokens, entry.outputTokens)}
+        </td>
+        <td className="whitespace-nowrap px-4 py-2.5 font-mono text-xs text-gray-500">
+          {formatCost(entry.estimatedCost)}
         </td>
         <td className="whitespace-nowrap px-4 py-2.5 text-gray-500">
           {entry.durationMs}ms
@@ -571,7 +738,7 @@ function AuditRow({
       </tr>
       {isExpanded && (
         <tr>
-          <td colSpan={6} className="bg-gray-50 px-4 py-3">
+          <td colSpan={colSpan} className="bg-gray-50 px-4 py-3">
             {/* Phase-specific readable detail */}
             {!showRaw && entry.phase === 'parse' && (
               <ParseDetail entry={entry} intentMap={intentMap} />

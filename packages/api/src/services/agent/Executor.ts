@@ -126,6 +126,7 @@ export class Executor {
   async execute(
     plan: ExecutionPlan,
     conversationId?: string,
+    runId?: string,
   ): Promise<ExecutionResult> {
     const results: ExecutionActionResult[] = [];
     let overallSuccess = true;
@@ -184,6 +185,7 @@ export class Executor {
         if (stripped.length > 0) {
           await this.auditLogger.log({
             conversationId,
+            runId,
             planId: plan.planId,
             phase: 'execute',
             input: {
@@ -222,6 +224,7 @@ export class Executor {
       // Log each action execution
       await this.auditLogger.log({
         conversationId,
+        runId,
         planId: plan.planId,
         phase: actionResult.success ? 'execute' : 'error',
         input: {

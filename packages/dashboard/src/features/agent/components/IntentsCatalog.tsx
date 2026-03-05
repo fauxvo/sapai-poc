@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useIntents } from '../hooks/useAgent';
+import { useStats } from '../hooks/useStats';
 import type { IntentDefinition, IntentCategory } from '@sapai/shared';
 
 const CATEGORY_STYLES: Record<
@@ -118,7 +119,13 @@ function FieldTable({
   );
 }
 
-function IntentCard({ intent }: { intent: IntentDefinition }) {
+function IntentCard({
+  intent,
+  usageCount,
+}: {
+  intent: IntentDefinition;
+  usageCount: number;
+}) {
   const [isExpanded, setIsExpanded] = useState(false);
   const confirmation = CONFIRMATION_LABELS[intent.confirmation];
 
@@ -136,6 +143,17 @@ function IntentCard({ intent }: { intent: IntentDefinition }) {
             </h3>
             <CategoryBadge category={intent.category} />
             <MethodBadge method={intent.apiEndpoint.method} />
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                usageCount > 0
+                  ? 'bg-gray-100 text-gray-600'
+                  : 'bg-gray-50 text-gray-400'
+              }`}
+            >
+              {usageCount > 0
+                ? `Used ${usageCount} time${usageCount !== 1 ? 's' : ''}`
+                : 'No usage yet'}
+            </span>
           </div>
           <p className="mt-1 text-sm text-gray-600">{intent.description}</p>
         </div>
@@ -208,9 +226,20 @@ const ALL_CATEGORIES: IntentCategory[] = ['read', 'create', 'update', 'delete'];
 
 export function IntentsCatalog() {
   const { data: intents = [], isLoading, error } = useIntents();
+  const { data: stats } = useStats();
   const [activeCategory, setActiveCategory] = useState<IntentCategory | 'all'>(
     'all',
   );
+
+  const usageMap = useMemo(() => {
+    const map = new Map<string, number>();
+    if (stats?.intentUsage) {
+      for (const u of stats.intentUsage) {
+        map.set(u.intentId, u.count);
+      }
+    }
+    return map;
+  }, [stats?.intentUsage]);
 
   const filtered =
     activeCategory === 'all'
@@ -285,7 +314,11 @@ export function IntentsCatalog() {
           {/* Intent cards */}
           <div className="space-y-3">
             {filtered.map((intent) => (
-              <IntentCard key={intent.id} intent={intent} />
+              <IntentCard
+                key={intent.id}
+                intent={intent}
+                usageCount={usageMap.get(intent.id) ?? 0}
+              />
             ))}
           </div>
 

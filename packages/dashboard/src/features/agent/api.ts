@@ -1,5 +1,6 @@
 import type {
   AuditLogEntry,
+  DashboardStats,
   IntentDefinition,
   PipelineRun,
   RunWithStages,
@@ -12,7 +13,10 @@ import { apiRequest } from '../../lib/api-client';
 export async function getAuditHistory(
   params?: {
     conversationId?: string;
+    runId?: string;
     phase?: string;
+    startDate?: string;
+    endDate?: string;
     limit?: number;
     offset?: number;
   },
@@ -21,11 +25,20 @@ export async function getAuditHistory(
   const searchParams = new URLSearchParams();
   if (params?.conversationId)
     searchParams.set('conversationId', params.conversationId);
+  if (params?.runId) searchParams.set('runId', params.runId);
   if (params?.phase) searchParams.set('phase', params.phase);
+  if (params?.startDate) searchParams.set('startDate', params.startDate);
+  if (params?.endDate) searchParams.set('endDate', params.endDate);
   if (params?.limit) searchParams.set('limit', String(params.limit));
   if (params?.offset) searchParams.set('offset', String(params.offset));
   const qs = searchParams.toString();
   return apiRequest(`/api/agent/history${qs ? `?${qs}` : ''}`, { token });
+}
+
+// --- Stats ---
+
+export async function getStats(token?: string): Promise<DashboardStats> {
+  return apiRequest('/api/agent/stats', { token });
 }
 
 // --- Intents ---
