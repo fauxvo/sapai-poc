@@ -117,7 +117,7 @@ app.get(
 );
 
 // Serve dashboard static assets (production builds from packages/dashboard/dist)
-const dashboardRoot = '../dashboard/dist';
+const dashboardRoot = new URL('../../dashboard/dist', import.meta.url).pathname;
 app.use('/assets/*', serveStatic({ root: dashboardRoot }));
 app.use('/favicon.ico', serveStatic({ root: dashboardRoot }));
 
