@@ -50,9 +50,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout();
       return false;
     } catch {
-      // Network error — clear token so user re-authenticates when connectivity returns.
-      // This app requires connectivity to function, so failing open is not helpful.
-      logout();
+      // Network error — don't clear the token; the server hasn't rejected it.
+      // We'll re-validate on the next successful request.
       return false;
     }
   }, [logout]);
