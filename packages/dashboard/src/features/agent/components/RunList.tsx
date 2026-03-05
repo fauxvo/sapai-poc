@@ -94,7 +94,9 @@ export function RunList() {
           bodyLines.push(line);
         }
       }
-      const body = bodyLines.join('\n').trim();
+      const rawBody = bodyLines.join('\n').trim();
+      // Keep the subject in the message body so the agent sees full context
+      const body = subjectMatch[1].trim() + '\n\n' + rawBody;
 
       // Insert at cursor when textarea already has content; replace when empty
       if (input.trim()) {
@@ -153,15 +155,20 @@ export function RunList() {
             );
             if (shortCol) setName(shortCol);
           }
+          // Keep subject in the message body so the agent sees full context
+          const bodyText =
+            subjectIdx !== -1
+              ? cleaned[subjectIdx] + '\n\n' + cleaned[bodyIdx]
+              : cleaned[bodyIdx];
           if (input.trim()) {
             const { selectionStart, selectionEnd } = e.currentTarget;
             setInput(
               input.slice(0, selectionStart) +
-                cleaned[bodyIdx] +
+                bodyText +
                 input.slice(selectionEnd),
             );
           } else {
-            setInput(cleaned[bodyIdx]);
+            setInput(bodyText);
           }
           return;
         }
