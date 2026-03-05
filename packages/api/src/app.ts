@@ -141,6 +141,7 @@ if (dashboardRoot) {
     if (
       reqPath.startsWith('/api') ||
       reqPath.startsWith('/sap') ||
+      reqPath.startsWith('/assets') ||
       reqPath.startsWith('/reference') ||
       reqPath.startsWith('/health') ||
       reqPath === '/openapi.json' ||
