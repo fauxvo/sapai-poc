@@ -1,6 +1,7 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
+import { serveStatic } from 'hono/bun';
 import { apiReference } from '@scalar/hono-api-reference';
 import * as HttpStatusCodes from 'stoker/http-status-codes';
 import { sapHealthApp } from './routes/sap/health.js';
@@ -115,7 +116,30 @@ app.get(
   }),
 );
 
-// Global not-found handler
+// Serve dashboard static assets (production builds from packages/dashboard/dist)
+const dashboardRoot = '../dashboard/dist';
+app.use('/assets/*', serveStatic({ root: dashboardRoot }));
+app.use('/favicon.ico', serveStatic({ root: dashboardRoot }));
+
+// SPA fallback — serve index.html for non-API routes (client-side routing)
+app.use('*', async (c, next) => {
+  const path = c.req.path;
+  // Skip API/SAP/infra routes — let them hit the not-found handler
+  if (
+    path.startsWith('/api/') ||
+    path.startsWith('/sap/') ||
+    path.startsWith('/reference/') ||
+    path.startsWith('/health') ||
+    path.startsWith('/openapi.json') ||
+    path.startsWith('/docs')
+  ) {
+    return next();
+  }
+  // Serve dashboard index.html for all other routes
+  return serveStatic({ root: dashboardRoot, path: '/index.html' })(c, next);
+});
+
+// Global not-found handler (API routes that don't match)
 app.notFound((c) => {
   return c.json(
     { message: `Not Found - ${c.req.path}` },

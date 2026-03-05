@@ -1,0 +1,7 @@
+[build]
+buildCommand = "bunx turbo run build"
+
+[deploy]
+startCommand = "bun run --filter=@sapai/api start"
+healthcheckPath = "/health"
+healthcheckTimeout = 10
