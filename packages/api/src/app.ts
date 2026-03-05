@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
@@ -123,8 +125,7 @@ const dashboardRoot = (() => {
   const p =
     process.env.DASHBOARD_DIST_PATH ??
     new URL('../../dashboard/dist', import.meta.url).pathname;
-  const { existsSync } = require('fs');
-  if (p && existsSync(p + '/index.html')) return p;
+  if (p && existsSync(path.join(p, 'index.html'))) return path.resolve(p);
   log.warn('Dashboard dist not found, static serving disabled', { path: p });
   return null;
 })();
@@ -133,21 +134,21 @@ if (dashboardRoot) {
   app.use('/favicon.ico', serveStatic({ root: dashboardRoot }));
 
   // SPA fallback — serve index.html for non-API routes (client-side routing)
+  const serveIndex = serveStatic({ root: dashboardRoot, path: 'index.html' });
   app.use('*', async (c, next) => {
-    const path = c.req.path;
+    const reqPath = c.req.path;
     // Skip API/SAP/infra routes — let them hit the not-found handler
     if (
-      path.startsWith('/api') ||
-      path.startsWith('/sap') ||
-      path.startsWith('/reference') ||
-      path.startsWith('/health') ||
-      path === '/openapi.json' ||
-      path.startsWith('/docs')
+      reqPath.startsWith('/api') ||
+      reqPath.startsWith('/sap') ||
+      reqPath.startsWith('/reference') ||
+      reqPath.startsWith('/health') ||
+      reqPath === '/openapi.json' ||
+      reqPath.startsWith('/docs')
     ) {
       return next();
     }
-    // Serve dashboard index.html for all other routes
-    return serveStatic({ root: dashboardRoot, path: 'index.html' })(c, next);
+    return serveIndex(c, next);
   });
 }
 
