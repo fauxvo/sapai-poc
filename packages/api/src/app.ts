@@ -145,7 +145,8 @@ if (dashboardRoot) {
       reqPath.startsWith('/reference') ||
       reqPath.startsWith('/health') ||
       reqPath === '/openapi.json' ||
-      reqPath.startsWith('/docs')
+      reqPath.startsWith('/docs') ||
+      reqPath === '/favicon.ico'
     ) {
       return next();
     }
