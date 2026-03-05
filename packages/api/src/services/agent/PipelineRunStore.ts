@@ -429,40 +429,26 @@ export class PipelineRunStore {
       total: r.total ?? 0,
     }));
 
-    // Intent usage from audit_log parse phase
-    // TODO: migrate to a dedicated intent_usage table for O(1) aggregation
-    const intentRows = this.db
+    // Intent usage from audit_log parse phase via SQL aggregate
+    const intentUsageRows = this.db
       .select({
-        output: auditLog.output,
+        intentId:
+          sql<string>`json_extract(je.value, '$.intentId')`,
+        count: sql<number>`count(*)`,
       })
       .from(auditLog)
+      .innerJoin(
+        sql`json_each(json_extract(${auditLog.output}, '$.intents')) as je`,
+        sql`true`,
+      )
       .where(eq(auditLog.phase, 'parse'))
-      .orderBy(desc(auditLog.createdAt))
-      .limit(1000)
+      .groupBy(sql`json_extract(je.value, '$.intentId')`)
+      .orderBy(sql`count(*) desc`)
       .all();
 
-    const intentCounts = new Map<string, number>();
-    for (const row of intentRows) {
-      if (!row.output) continue;
-      try {
-        const parsed = JSON.parse(row.output) as {
-          intents?: Array<{ intentId: string }>;
-        };
-        if (parsed.intents) {
-          for (const intent of parsed.intents) {
-            intentCounts.set(
-              intent.intentId,
-              (intentCounts.get(intent.intentId) ?? 0) + 1,
-            );
-          }
-        }
-      } catch {
-        // skip malformed output
-      }
-    }
-    const intentUsage = Array.from(intentCounts.entries())
-      .map(([intentId, count]) => ({ intentId, count }))
-      .sort((a, b) => b.count - a.count);
+    const intentUsage = intentUsageRows
+      .filter((r) => r.intentId != null)
+      .map((r) => ({ intentId: r.intentId, count: r.count }));
 
     // Stage performance
     const stageRows = this.db
