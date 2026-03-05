@@ -34,6 +34,10 @@ const envSchema = z.object({
   ANTHROPIC_MODEL: z.string().default('claude-sonnet-4-5-20250929'),
   AGENT_CONFIDENCE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.6),
 
+  // Simple password auth (auth disabled when not set)
+  APP_PASSWORD: optionalNonEmpty,
+  AUTH_SECRET: optionalNonEmpty,
+
   // Clerk authentication (auth disabled when not set)
   // Empty strings are treated as unset (common in docker-compose / .env templates)
   CLERK_SECRET_KEY: optionalNonEmpty,

@@ -16,8 +16,13 @@ import { agentApp } from './routes/agent/index.js';
 import { paymentTermsApp } from './routes/reference/payment-terms.js';
 import { incotermsApp } from './routes/reference/incoterms.js';
 import { clerkAuth } from './middleware/auth.js';
+import { appAuth } from './middleware/app-auth.js';
 import { anthropicGuard } from './middleware/anthropic-guard.js';
-import { agentRateLimiter } from './middleware/rate-limiter.js';
+import {
+  agentRateLimiter,
+  loginRateLimiter,
+} from './middleware/rate-limiter.js';
+import { authApp } from './routes/auth.js';
 import { createLogger } from './utils/logger.js';
 
 const log = createLogger('app');
@@ -29,6 +34,13 @@ app.use('*', logger());
 // TODO: Restrict CORS origins via env var (e.g. CORS_ORIGIN) — currently allows all origins.
 app.use('*', cors());
 
+// Simple password JWT auth — skipped when APP_PASSWORD is not configured
+app.use('/api/*', appAuth);
+app.use('/sap/*', appAuth);
+app.use('/reference/*', appAuth);
+app.use('/docs', appAuth);
+app.use('/openapi.json', appAuth);
+
 // Clerk JWT auth — skipped when CLERK_SECRET_KEY is not configured (local dev mode)
 app.use('/sap/*', clerkAuth);
 app.use('/api/agent/*', clerkAuth);
@@ -39,6 +51,9 @@ app.use('/api/agent/parse/stream', anthropicGuard);
 app.use('/api/agent/execute', anthropicGuard);
 app.use('/api/agent/runs', anthropicGuard);
 app.use('/api/agent/runs/*', anthropicGuard);
+
+// Rate limiting for login endpoint (5 attempts per 60s per IP)
+app.on('POST', '/api/auth/login', loginRateLimiter);
 
 // Rate limiting for AI endpoints (only write operations that trigger AI calls)
 app.use('/api/agent/parse', agentRateLimiter);
@@ -57,11 +72,13 @@ app.route('/sap', poScheduleLinesApp);
 app.route('/sap', poAccountAssignmentsApp);
 app.route('/sap', poPricingElementsApp);
 
-// Reference data routes — intentionally public (no auth).
-// Static lookup tables for payment terms and incoterms codes.
-// No SAP credentials or user session required.
+// Reference data routes — static lookup tables for payment terms and incoterms.
+// No SAP credentials or user session required (gated by appAuth only).
 app.route('/reference', paymentTermsApp);
 app.route('/reference', incotermsApp);
+
+// Auth routes
+app.route('/api/auth', authApp);
 
 // Agent routes
 app.route('/api/agent', agentApp);
