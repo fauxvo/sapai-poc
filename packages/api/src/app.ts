@@ -126,9 +126,9 @@ app.use('*', async (c, next) => {
   const path = c.req.path;
   // Skip API/SAP/infra routes — let them hit the not-found handler
   if (
-    path.startsWith('/api/') ||
-    path.startsWith('/sap/') ||
-    path.startsWith('/reference/') ||
+    path.startsWith('/api') ||
+    path.startsWith('/sap') ||
+    path.startsWith('/reference') ||
     path.startsWith('/health') ||
     path.startsWith('/openapi.json') ||
     path.startsWith('/docs')
