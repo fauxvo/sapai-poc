@@ -1,5 +1,6 @@
 [build]
 buildCommand = "bunx turbo run build"
+watchPatterns = ["/packages/api/**", "/packages/dashboard/**", "/packages/shared/**"]
 
 [deploy]
 startCommand = "bun run --filter=@sapai/api start"
