@@ -1,0 +1,5 @@
+[build]
+buildCommand = "bunx turbo run build --filter=@sapai/api"
+
+[deploy]
+startCommand = "bun run --filter=@sapai/api start"
