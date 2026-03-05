@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import { sign } from 'hono/jwt';
 import * as HttpStatusCodes from 'stoker/http-status-codes';
@@ -7,11 +7,12 @@ import { env } from '../config/environment.js';
 
 const TOKEN_TTL_SECONDS = 86400; // 24 hours
 
+/** Constant-time comparison via HMAC — prevents length-leaking side-channel. */
 function safeCompare(a: string, b: string): boolean {
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) return false;
-  return timingSafeEqual(bufA, bufB);
+  const key = env.AUTH_SECRET!;
+  const hmacA = createHmac('sha256', key).update(a).digest();
+  const hmacB = createHmac('sha256', key).update(b).digest();
+  return timingSafeEqual(hmacA, hmacB);
 }
 
 const LoginBodySchema = z

@@ -8,6 +8,8 @@ import {
 import type { ReactNode } from 'react';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
+
+// TODO: Move token to httpOnly cookie for XSS protection (see GitHub issue)
 const TOKEN_KEY = 'sapai_auth_token';
 
 interface AuthContextValue {
@@ -48,8 +50,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout();
       return false;
     } catch {
-      // Network error — keep token, assume valid (offline-friendly)
-      return true;
+      // Network error — clear token so user re-authenticates when connectivity returns.
+      // This app requires connectivity to function, so failing open is not helpful.
+      logout();
+      return false;
     }
   }, [logout]);
 

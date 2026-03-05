@@ -36,7 +36,10 @@ const envSchema = z.object({
 
   // Simple password auth (auth disabled when not set)
   APP_PASSWORD: optionalNonEmpty,
-  AUTH_SECRET: optionalNonEmpty,
+  AUTH_SECRET: optionalNonEmpty.refine(
+    (v) => !v || v.length >= 32,
+    { message: 'AUTH_SECRET must be at least 32 characters' },
+  ),
 
   // Clerk authentication (auth disabled when not set)
   // Empty strings are treated as unset (common in docker-compose / .env templates)
@@ -47,7 +50,15 @@ const envSchema = z.object({
   // Rate limiting
   RATE_LIMIT_WINDOW_MS: z.coerce.number().positive().default(60000),
   RATE_LIMIT_MAX: z.coerce.number().positive().default(10),
-});
+})
+  .refine(
+    (e) => (!e.APP_PASSWORD && !e.AUTH_SECRET) || (e.APP_PASSWORD && e.AUTH_SECRET),
+    { message: 'APP_PASSWORD and AUTH_SECRET must both be set or both be unset' },
+  )
+  .refine(
+    (e) => !(e.APP_PASSWORD && e.CLERK_SECRET_KEY),
+    { message: 'APP_PASSWORD auth and Clerk auth are mutually exclusive — enable only one' },
+  );
 
 export type Env = z.infer<typeof envSchema>;
 
