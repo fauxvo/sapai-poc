@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('../../db/index.js', () => ({ db: null }));
 
 import { SecurityGuardrailsEngine } from './SecurityGuardrailsEngine.js';
-import type { ParsedIntent, ResolvedEntity } from '@sapai/shared';
+import type { ParsedIntent, ResolvedEntity } from '@sapai-poc/shared';
 
 function makeIntent(
   intentId: string,

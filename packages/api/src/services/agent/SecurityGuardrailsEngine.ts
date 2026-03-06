@@ -8,7 +8,7 @@ import type {
   GuardViolation,
   RuleCheckResult,
   SecurityGuardrailsResult,
-} from '@sapai/shared';
+} from '@sapai-poc/shared';
 import { intentMap } from './intents/registry.js';
 import { PAYMENT_TERMS } from '../../routes/reference/payment-terms.js';
 import { INCOTERMS } from '../../routes/reference/incoterms.js';

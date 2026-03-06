@@ -7,7 +7,7 @@ import { createLogger } from '../utils/logger.js';
 
 const log = createLogger('db');
 
-const DB_PATH = process.env.DB_PATH ?? './data/sapai.db';
+const DB_PATH = process.env.DB_PATH ?? './data/sapai-poc.db';
 const dbDir = dirname(DB_PATH);
 const dbExists = existsSync(DB_PATH);
 mkdirSync(dbDir, { recursive: true });

@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type {
   DecompositionResult,
   AgentConversationContext,
-} from '@sapai/shared';
+} from '@sapai-poc/shared';
 import type { TokenUsage } from '../../utils/cost-estimator.js';
 import { env } from '../../config/environment.js';
 

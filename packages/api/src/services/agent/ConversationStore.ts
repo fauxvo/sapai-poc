@@ -14,7 +14,7 @@ import type {
   SourceType,
   ConversationStatus,
   MessageRole,
-} from '@sapai/shared';
+} from '@sapai-poc/shared';
 
 const log = createLogger('ConversationStore');
 

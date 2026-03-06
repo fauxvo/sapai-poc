@@ -26,7 +26,7 @@ import type {
   ParsedIntent,
   ResolvedEntity,
   ExecutionPlan,
-} from '@sapai/shared';
+} from '@sapai-poc/shared';
 
 // ── Helpers ──────────────────────────────────────────────────────────
 

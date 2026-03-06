@@ -1,5 +1,5 @@
 {
-  "name": "@sapai/api",
+  "name": "@sapai-poc/api",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -24,7 +24,7 @@
     "@sap-cloud-sdk/http-client": "^4.4.0",
     "@sap-cloud-sdk/odata-v2": "^4.4.0",
     "@sap-cloud-sdk/util": "^4.4.0",
-    "@sapai/shared": "workspace:*",
+    "@sapai-poc/shared": "workspace:*",
     "@scalar/hono-api-reference": "^0.5",
     "bignumber.js": "^9.3.1",
     "dotenv": "^17.3.1",

@@ -1,4 +1,4 @@
-# SAPAI Project Guidelines
+# SAPAI-POC Project Guidelines
 
 ## Project Overview
 

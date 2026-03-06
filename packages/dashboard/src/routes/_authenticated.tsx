@@ -38,7 +38,7 @@ function AuthenticatedLayout() {
       <nav className="border-b border-gray-200 bg-white">
         <div className="mx-auto max-w-7xl px-4">
           <div className="flex h-14 items-center gap-6">
-            <span className="text-lg font-semibold text-gray-900">SAPAI</span>
+            <span className="text-lg font-semibold text-gray-900">SAP AI - POC</span>
             <Link
               to="/"
               className="text-sm text-gray-600 hover:text-gray-900 [&.active]:font-medium [&.active]:text-blue-600"

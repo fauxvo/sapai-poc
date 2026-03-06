@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db as defaultDb, type DB } from '../../db/index.js';
 import { executionPlans } from '../../db/schema.js';
-import type { ExecutionPlan, ExecutionResult, PlanStatus } from '@sapai/shared';
+import type { ExecutionPlan, ExecutionResult, PlanStatus } from '@sapai-poc/shared';
 
 export class PlanStore {
   constructor(private readonly db: DB = defaultDb) {}

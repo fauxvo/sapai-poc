@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ParsedIntent } from '@sapai/shared';
+import type { ParsedIntent } from '@sapai-poc/shared';
 
 // Mock environment to prevent Zod validation of SAP env vars
 vi.mock('../../config/environment.js', () => ({

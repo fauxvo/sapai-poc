@@ -11,7 +11,7 @@ import {
   rejectRun,
 } from '../api';
 import { useAuthToken } from './useAuthToken';
-import type { RunMode } from '@sapai/shared';
+import type { RunMode } from '@sapai-poc/shared';
 
 export function useRuns(filters?: { status?: string }) {
   const getToken = useAuthToken();

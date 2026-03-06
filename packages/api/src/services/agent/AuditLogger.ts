@@ -1,7 +1,7 @@
 import { eq, desc, and, gte, lte } from 'drizzle-orm';
 import { db as defaultDb, type DB } from '../../db/index.js';
 import { auditLog } from '../../db/schema.js';
-import type { AuditLogEntry, AuditPhase } from '@sapai/shared';
+import type { AuditLogEntry, AuditPhase } from '@sapai-poc/shared';
 
 const MAX_FIELD_CHARS = 10240;
 

@@ -27,7 +27,7 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).optional(),
 
   // Database
-  DB_PATH: z.string().default('./data/sapai.db'),
+  DB_PATH: z.string().default('./data/sapai-poc.db'),
 
   // Agent / Claude API
   ANTHROPIC_API_KEY: z.string().min(1).optional(),

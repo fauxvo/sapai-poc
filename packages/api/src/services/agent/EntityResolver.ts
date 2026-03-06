@@ -4,7 +4,7 @@ import {
   type ResolvedEntity,
   type POHeaderSummary,
   type POItemSummary,
-} from '@sapai/shared';
+} from '@sapai-poc/shared';
 import { corroborate } from './Corroborator.js';
 import { intentMap } from './intents/registry.js';
 import { PurchaseOrderService } from '../purchase-order/PurchaseOrderService.js';

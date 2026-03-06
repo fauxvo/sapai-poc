@@ -3,7 +3,7 @@ import {
   FIELD_LABELS,
   type ExecutionPlan,
   type PlannedAction,
-} from '@sapai/shared';
+} from '@sapai-poc/shared';
 
 interface ExecutionPlanCardProps {
   plan: ExecutionPlan;

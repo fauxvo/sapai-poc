@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useIntents } from '../hooks/useAgent';
 import { useStats } from '../hooks/useStats';
-import type { IntentDefinition, IntentCategory } from '@sapai/shared';
+import type { IntentDefinition, IntentCategory } from '@sapai-poc/shared';
 
 const CATEGORY_STYLES: Record<
   IntentCategory,

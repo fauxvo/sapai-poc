@@ -8,7 +8,7 @@ import type {
 import type {
   CorroborationResult,
   CorroborationSignal,
-} from '@sapai/shared';
+} from '@sapai-poc/shared';
 
 function ConfidenceMeter({ pct }: { pct: number }) {
   const barColor =

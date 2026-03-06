@@ -10,7 +10,7 @@ import type { ReactNode } from 'react';
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 
 // TODO: Move token to httpOnly cookie for XSS protection (see GitHub issue)
-const TOKEN_KEY = 'sapai_auth_token';
+const TOKEN_KEY = 'sapai_poc_auth_token';
 
 /** Read token from whichever store holds it (localStorage = remembered, sessionStorage = session-only). */
 function getStoredToken(): string | null {

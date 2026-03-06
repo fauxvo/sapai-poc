@@ -11,7 +11,7 @@ import type {
   RunWithStages,
   DecompositionResult,
   SecurityGuardrailsResult,
-} from '@sapai/shared';
+} from '@sapai-poc/shared';
 import type { ConversationStore } from './ConversationStore.js';
 import type { MessageDecomposer } from './MessageDecomposer.js';
 import type { IntentParser } from './IntentParser.js';
