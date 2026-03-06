@@ -15,7 +15,7 @@ const TOKEN_KEY = 'sapai_auth_token';
 interface AuthContextValue {
   token: string | null;
   isAuthenticated: boolean;
-  login: (password: string) => Promise<void>;
+  login: (password: string, rememberMe?: boolean) => Promise<void>;
   logout: () => void;
   checkSession: () => Promise<boolean>;
   isLoading: boolean;
@@ -56,11 +56,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [logout]);
 
-  const login = useCallback(async (password: string) => {
+  const login = useCallback(async (password: string, rememberMe?: boolean) => {
     const res = await fetch(`${API_BASE}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ password, rememberMe }),
     });
 
     const json = await res.json();

@@ -18,6 +18,7 @@ function LoginPage() {
   const auth = useAppAuth();
   const navigate = useNavigate();
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -37,7 +38,7 @@ function LoginPage() {
     setIsSubmitting(true);
 
     try {
-      await auth.login(password);
+      await auth.login(password, rememberMe);
       // Navigation handled by useEffect above once isAuthenticated updates
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
@@ -69,6 +70,15 @@ function LoginPage() {
               required
             />
           </div>
+          <label className="flex items-center gap-2 text-sm text-gray-600">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              className="rounded border-gray-300"
+            />
+            Remember me for 14 days
+          </label>
           {error && (
             <p className="text-sm text-red-600">{error}</p>
           )}
