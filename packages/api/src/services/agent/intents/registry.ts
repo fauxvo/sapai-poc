@@ -1,4 +1,4 @@
-import type { IntentDefinition } from '@sapai/shared';
+import type { IntentDefinition } from '@sapai-poc/shared';
 
 export const intentRegistry: IntentDefinition[] = [
   {

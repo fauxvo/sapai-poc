@@ -3,7 +3,7 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import Database from 'better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import * as schema from '../../db/schema.js';
-import type { ExecutionPlan } from '@sapai/shared';
+import type { ExecutionPlan } from '@sapai-poc/shared';
 
 // Mock the db module to prevent bun:sqlite import in Node/vitest
 vi.mock('../../db/index.js', () => ({ db: null }));

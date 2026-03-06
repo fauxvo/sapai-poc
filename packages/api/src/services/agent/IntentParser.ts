@@ -3,7 +3,7 @@ import type {
   ParseResult,
   ParsedIntent,
   AgentConversationContext,
-} from '@sapai/shared';
+} from '@sapai-poc/shared';
 import type { TokenUsage } from '../../utils/cost-estimator.js';
 import { env } from '../../config/environment.js';
 import { intentRegistry } from './intents/registry.js';

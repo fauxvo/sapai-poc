@@ -1,7 +1,7 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { z } from 'zod';
 import { streamSSE } from 'hono/streaming';
-import type { PipelineRunStatus } from '@sapai/shared';
+import type { PipelineRunStatus } from '@sapai-poc/shared';
 import { getOrchestrator } from '../../services/agent/orchestrator-instance.js';
 import {
   OrchestratorError,

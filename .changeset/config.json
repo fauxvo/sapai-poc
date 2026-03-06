@@ -2,12 +2,12 @@
   "$schema": "https://unpkg.com/@changesets/config@3.1.1/schema.json",
   "changelog": [
     "@changesets/changelog-github",
-    { "repo": "fauxvo/sapai" }
+    { "repo": "fauxvo/sapai-poc" }
   ],
   "commit": false,
   "fixed": [],
   "linked": [
-    ["@sapai/api", "@sapai/dashboard", "@sapai/shared"]
+    ["@sapai-poc/api", "@sapai-poc/dashboard", "@sapai-poc/shared"]
   ],
   "access": "restricted",
   "baseBranch": "main",

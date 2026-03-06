@@ -3,7 +3,7 @@ import type {
   ExecutionResult,
   ExecutionActionResult,
   PlannedAction,
-} from '@sapai/shared';
+} from '@sapai-poc/shared';
 import { PurchaseOrderService } from '../purchase-order/PurchaseOrderService.js';
 import { PurchaseOrderScheduleLineService } from '../purchase-order-schedule-lines/PurchaseOrderScheduleLineService.js';
 import { PurchaseOrderNoteService } from '../purchase-order-notes/PurchaseOrderNoteService.js';

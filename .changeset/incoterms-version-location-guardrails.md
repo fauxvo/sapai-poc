@@ -1,5 +1,5 @@
 ---
-"@sapai/api": patch
+"@sapai-poc/api": patch
 ---
 
 Add guardrail validation for incotermsVersion, incotermsLocation1, and incotermsLocation2

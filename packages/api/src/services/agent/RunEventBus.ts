@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import type { PipelineStageRecord } from '@sapai/shared';
+import type { PipelineStageRecord } from '@sapai-poc/shared';
 
 class RunEventBusClass extends EventEmitter {
   constructor() {

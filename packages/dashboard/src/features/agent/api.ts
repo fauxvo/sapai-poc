@@ -5,7 +5,7 @@ import type {
   PipelineRun,
   RunWithStages,
   RunMode,
-} from '@sapai/shared';
+} from '@sapai-poc/shared';
 import { apiRequest } from '../../lib/api-client';
 
 // --- Audit ---

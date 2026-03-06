@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { useAuditHistory } from '../hooks/useAuditHistory';
 import { useIntents } from '../hooks/useAgent';
 import { useSearch, useNavigate } from '@tanstack/react-router';
-import type { AuditLogEntry, IntentDefinition } from '@sapai/shared';
+import type { AuditLogEntry, IntentDefinition } from '@sapai-poc/shared';
 
 const PHASE_COLORS: Record<string, string> = {
   decompose: 'bg-indigo-100 text-indigo-700',

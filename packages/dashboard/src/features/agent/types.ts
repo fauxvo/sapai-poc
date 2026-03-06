@@ -10,10 +10,10 @@ export type {
   PipelineStageRecord,
   RunWithStages,
   CreateRunRequest,
-} from '@sapai/shared';
+} from '@sapai-poc/shared';
 
 // Dashboard-only aliases for backward compatibility
-export type PipelineStage = import('@sapai/shared').PipelineStageName;
+export type PipelineStage = import('@sapai-poc/shared').PipelineStageName;
 
 // Dashboard-local types used by PipelineProgress component
 // These have richer fields than the shared PipelineProgressItem
@@ -26,13 +26,13 @@ export interface CostEstimate {
 }
 
 export interface StageDetail {
-  stage: import('@sapai/shared').PipelineStageName;
+  stage: import('@sapai-poc/shared').PipelineStageName;
   startedDetail?: string;
   completedDetail?: string;
   costEstimate?: CostEstimate;
 }
 
-export type { FieldConfidence as ParseFieldConfidence } from '@sapai/shared';
+export type { FieldConfidence as ParseFieldConfidence } from '@sapai-poc/shared';
 
 export interface ProgressItem {
   item: string;
@@ -40,11 +40,11 @@ export interface ProgressItem {
   status: 'running' | 'done' | 'failed';
   entityType?: string;
   matchType?: string;
-  confidence?: import('@sapai/shared').ResolutionConfidence;
+  confidence?: import('@sapai-poc/shared').ResolutionConfidence;
   originalValue?: string;
   resolvedValue?: string;
   metadata?: Record<string, unknown>;
-  parseConfidence?: import('@sapai/shared').FieldConfidence;
+  parseConfidence?: import('@sapai-poc/shared').FieldConfidence;
   candidates?: Array<{
     resolvedValue: string;
     resolvedLabel: string;
@@ -52,5 +52,5 @@ export interface ProgressItem {
     matchType?: string;
     metadata?: Record<string, unknown>;
   }>;
-  corroboration?: import('@sapai/shared').CorroborationResult;
+  corroboration?: import('@sapai-poc/shared').CorroborationResult;
 }

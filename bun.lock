@@ -17,7 +17,7 @@
       },
     },
     "packages/api": {
-      "name": "@sapai/api",
+      "name": "@sapai-poc/api",
       "version": "0.0.1",
       "dependencies": {
         "@anthropic-ai/sdk": "^0.78.0",
@@ -27,7 +27,7 @@
         "@sap-cloud-sdk/http-client": "^4.4.0",
         "@sap-cloud-sdk/odata-v2": "^4.4.0",
         "@sap-cloud-sdk/util": "^4.4.0",
-        "@sapai/shared": "workspace:*",
+        "@sapai-poc/shared": "workspace:*",
         "@scalar/hono-api-reference": "^0.5",
         "bignumber.js": "^9.3.1",
         "dotenv": "^17.3.1",
@@ -50,11 +50,11 @@
       },
     },
     "packages/dashboard": {
-      "name": "@sapai/dashboard",
+      "name": "@sapai-poc/dashboard",
       "version": "0.0.1",
       "dependencies": {
         "@clerk/clerk-react": "^5.61.1",
-        "@sapai/shared": "workspace:*",
+        "@sapai-poc/shared": "workspace:*",
         "@tailwindcss/vite": "^4.2.1",
         "@tanstack/react-query": "^5",
         "@tanstack/react-router": "^1",
@@ -78,7 +78,7 @@
       },
     },
     "packages/shared": {
-      "name": "@sapai/shared",
+      "name": "@sapai-poc/shared",
       "version": "0.0.1",
       "devDependencies": {
         "typescript": "^5.7",
@@ -394,11 +394,11 @@
 
     "@sap/xssec": ["@sap/xssec@4.12.2", "", { "dependencies": { "debug": "^4.4.3", "jwt-decode": "^4" } }, "sha512-T4yy/lXZerAREJnb2Yte3oL4iDJOKlmWrMwMLXY5/U33tuKDVzIVO3VQqfLTGTIJABk4msE+km0YWpds+fSv3w=="],
 
-    "@sapai/api": ["@sapai/api@workspace:packages/api"],
+    "@sapai-poc/api": ["@sapai-poc/api@workspace:packages/api"],
 
-    "@sapai/dashboard": ["@sapai/dashboard@workspace:packages/dashboard"],
+    "@sapai-poc/dashboard": ["@sapai-poc/dashboard@workspace:packages/dashboard"],
 
-    "@sapai/shared": ["@sapai/shared@workspace:packages/shared"],
+    "@sapai-poc/shared": ["@sapai-poc/shared@workspace:packages/shared"],
 
     "@scalar/core": ["@scalar/core@0.1.1", "", { "dependencies": { "@scalar/types": "0.0.40" } }, "sha512-7qnZp8ykrXoKScFIZcwt638CuFFyj7G3SsgVfD5liNgb533K8/lhWqdmp1vK2u4BKKJ9GBAPKMlWZE/+yA8WTw=="],
 

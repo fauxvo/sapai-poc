@@ -1,7 +1,7 @@
-# SAP AI Agent — Dashboard Product Specification
+# SAP AI Agent (POC) — Dashboard Product Specification
 
 > **Living Document** — This spec serves as the single source of truth for the AI intent-parsing agent
-> that lives in `@sapai/dashboard`. Claude Code agents should read this before making any changes.
+> that lives in `@sapai-poc/dashboard`. Claude Code agents should read this before making any changes.
 
 ---
 
@@ -9,7 +9,7 @@
 
 ### Vision
 
-An intelligent agent that translates natural language (from chat, support tickets, or emails) into structured SAP API operations. The agent parses user intent, extracts entities, validates completeness, presents an execution plan for approval, and then executes against the `@sapai/api` backend.
+An intelligent agent that translates natural language (from chat, support tickets, or emails) into structured SAP API operations. The agent parses user intent, extracts entities, validates completeness, presents an execution plan for approval, and then executes against the `@sapai-poc/api` backend.
 
 ### Core Mental Model
 
@@ -53,7 +53,7 @@ An intelligent agent that translates natural language (from chat, support ticket
           ┌─────────────┼─────────────┐
           ▼                           ▼
 ┌──────────────────┐       ┌──────────────────┐
-│  @sapai/api      │       │  Claude API      │
+│  @sapai-poc/api      │       │  Claude API      │
 │  (Hono backend)  │       │  (via /api proxy) │
 │  SAP CRUD ops    │       │  Intent parsing   │
 └──────────────────┘       └──────────────────┘
@@ -121,7 +121,7 @@ User Message
                ▼
 ┌──────────────────────────────────────┐
 │ 5. EXECUTION                         │
-│    Call @sapai/api endpoints         │
+│    Call @sapai-poc/api endpoints         │
 │    → Return success/failure          │
 │    → Surface SAP business errors     │
 │    → Log full audit trail            │
@@ -133,7 +133,7 @@ User Message
 The Claude API call is **server-side only**. The flow is:
 
 ```
-Dashboard (React) → @sapai/api backend → Claude API
+Dashboard (React) → @sapai-poc/api backend → Claude API
 ```
 
 The API key never reaches the client. The `/api` package exposes a new route (e.g., `POST /agent/parse`) that the dashboard calls. The backend handles the Claude API request, returns the structured intent to the frontend, and then the frontend handles the confirmation/execution UX.
@@ -288,7 +288,7 @@ interface FieldDefinition {
 
 - **Model**: `claude-sonnet-4-5-20250514` (balance of speed and quality for structured extraction)
 - **Method**: `tool_use` (forced structured output)
-- **Proxy**: All calls go through `@sapai/api` — the API key is server-side only
+- **Proxy**: All calls go through `@sapai-poc/api` — the API key is server-side only
 
 ### 4.2 Tool Definition
 
@@ -693,7 +693,7 @@ The frontend then shows a helpful message about what operations are supported.
 
 ## 11. API Routes (New)
 
-These routes are added to `@sapai/api` under a `/agent` prefix:
+These routes are added to `@sapai-poc/api` under a `/agent` prefix:
 
 ### `POST /agent/parse`
 
@@ -864,7 +864,7 @@ The agent core must **never** assume it's being driven by a chat UI. All input/o
 | Database | SQLite via `bun:sqlite` (Postgres-ready) |
 | ORM | Drizzle ORM (`drizzle-orm` + `drizzle-kit`) |
 | SAP integration | SAP Cloud SDK + OData V2 |
-| Shared types | `@sapai/shared` workspace package |
+| Shared types | `@sapai-poc/shared` workspace package |
 | Testing | Vitest |
 | Linting | ESLint 9 + Prettier |
 
@@ -876,7 +876,7 @@ The agent core must **never** assume it's being driven by a chat UI. All input/o
 
 - [ ] Define `IntentDefinition` types and the intent registry for all 10 PO intents
 - [ ] Implement `IntentParser` — Claude API tool_use call with dynamic system prompt
-- [ ] Implement `POST /agent/parse` route in `@sapai/api`
+- [ ] Implement `POST /agent/parse` route in `@sapai-poc/api`
 - [ ] Basic validation layer (required field checking against intent schema)
 - [ ] Unit tests for intent parsing with mocked Claude responses
 - [ ] Environment config for `ANTHROPIC_API_KEY`

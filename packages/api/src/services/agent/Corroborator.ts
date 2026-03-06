@@ -5,7 +5,7 @@ import type {
   CorroborationSignal,
   CorroborationSignalResult,
   ResolutionConfidence,
-} from '@sapai/shared';
+} from '@sapai-poc/shared';
 
 // ---------------------------------------------------------------------------
 // Signal Definition Registry

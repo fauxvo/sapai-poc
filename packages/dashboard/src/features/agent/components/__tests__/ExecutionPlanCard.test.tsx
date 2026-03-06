@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ExecutionPlanCard } from '../ExecutionPlanCard';
-import type { ExecutionPlan } from '@sapai/shared';
+import type { ExecutionPlan } from '@sapai-poc/shared';
 
 const mockPlan: ExecutionPlan = {
   planId: 'plan_abc123',

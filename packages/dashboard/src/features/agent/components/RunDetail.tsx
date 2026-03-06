@@ -19,7 +19,7 @@ import type {
   StageDetail,
   ProgressItem,
 } from '../types';
-import type { ExecutionPlan } from '@sapai/shared';
+import type { ExecutionPlan } from '@sapai-poc/shared';
 
 interface RunDetailProps {
   runId: string;

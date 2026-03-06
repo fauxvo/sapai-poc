@@ -1,4 +1,4 @@
-import type { ParsedIntent } from '@sapai/shared';
+import type { ParsedIntent } from '@sapai-poc/shared';
 import { intentMap } from './intents/registry.js';
 
 export interface ValidationResult {

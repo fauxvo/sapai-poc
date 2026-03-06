@@ -1,7 +1,7 @@
 ---
-"@sapai/api": minor
-"@sapai/dashboard": minor
-"@sapai/shared": minor
+"@sapai-poc/api": minor
+"@sapai-poc/dashboard": minor
+"@sapai-poc/shared": minor
 ---
 
 Add SAP security guardrails engine, message decomposer, corroborator, and delivery date support

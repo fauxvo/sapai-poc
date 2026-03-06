@@ -3,6 +3,6 @@ buildCommand = "bunx turbo run build"
 watchPatterns = ["/packages/api/**", "/packages/dashboard/**", "/packages/shared/**"]
 
 [deploy]
-startCommand = "bun run --filter=@sapai/api start"
+startCommand = "bun run --filter=@sapai-poc/api start"
 healthcheckPath = "/health"
 healthcheckTimeout = 10

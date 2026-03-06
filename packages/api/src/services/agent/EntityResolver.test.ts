@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { ParsedIntent } from '@sapai/shared';
+import type { ParsedIntent } from '@sapai-poc/shared';
 
 // Mock environment and db
 vi.mock('../../config/environment.js', () => ({

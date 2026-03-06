@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { ExecutionPlan } from '@sapai/shared';
+import type { ExecutionPlan } from '@sapai-poc/shared';
 
 vi.mock('../../config/environment.js', () => ({
   env: {

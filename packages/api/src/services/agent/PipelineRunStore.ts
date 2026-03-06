@@ -13,7 +13,7 @@ import type {
   PipelineStageStatus,
   RunMode,
   RunWithStages,
-} from '@sapai/shared';
+} from '@sapai-poc/shared';
 
 const log = createLogger('PipelineRunStore');
 

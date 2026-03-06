@@ -1,6 +1,6 @@
 ---
-"@sapai/api": minor
-"@sapai/dashboard": minor
+"@sapai-poc/api": minor
+"@sapai-poc/dashboard": minor
 ---
 
 Add simple password-based JWT authentication for PoC deployment gating

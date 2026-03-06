@@ -4,7 +4,7 @@ import {
   type ExecutionPlan,
   type PlannedAction,
   type ResolvedEntity,
-} from '@sapai/shared';
+} from '@sapai-poc/shared';
 import { intentMap } from './intents/registry.js';
 
 /**
