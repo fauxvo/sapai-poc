@@ -12,10 +12,15 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 // TODO: Move token to httpOnly cookie for XSS protection (see GitHub issue)
 const TOKEN_KEY = 'sapai_auth_token';
 
+/** Read token from whichever store holds it (localStorage = remembered, sessionStorage = session-only). */
+function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY);
+}
+
 interface AuthContextValue {
   token: string | null;
   isAuthenticated: boolean;
-  login: (password: string) => Promise<void>;
+  login: (password: string, rememberMe?: boolean) => Promise<void>;
   logout: () => void;
   checkSession: () => Promise<boolean>;
   isLoading: boolean;
@@ -24,18 +29,17 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() =>
-    localStorage.getItem(TOKEN_KEY),
-  );
-  const [isLoading, setIsLoading] = useState(!!localStorage.getItem(TOKEN_KEY));
+  const [token, setToken] = useState<string | null>(getStoredToken);
+  const [isLoading, setIsLoading] = useState(!!getStoredToken());
 
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
     setToken(null);
   }, []);
 
   const checkSession = useCallback(async (): Promise<boolean> => {
-    const stored = localStorage.getItem(TOKEN_KEY);
+    const stored = getStoredToken();
     if (!stored) return false;
 
     try {
@@ -56,11 +60,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [logout]);
 
-  const login = useCallback(async (password: string) => {
+  const login = useCallback(async (password: string, rememberMe?: boolean) => {
     const res = await fetch(`${API_BASE}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ password, rememberMe }),
     });
 
     const json = await res.json();
@@ -70,7 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const newToken = json.data.token as string;
-    localStorage.setItem(TOKEN_KEY, newToken);
+    const storage = rememberMe ? localStorage : sessionStorage;
+    storage.setItem(TOKEN_KEY, newToken);
     setToken(newToken);
   }, []);
 

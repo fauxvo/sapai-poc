@@ -5,7 +5,8 @@ import * as HttpStatusCodes from 'stoker/http-status-codes';
 import jsonContent from 'stoker/openapi/helpers/json-content';
 import { env } from '../config/environment.js';
 
-const TOKEN_TTL_SECONDS = 86400; // 24 hours
+const TOKEN_TTL_SHORT = 86400; // 24 hours
+const TOKEN_TTL_LONG = 14 * 86400; // 14 days
 
 /** Constant-time comparison via HMAC — prevents length-leaking side-channel. */
 function safeCompare(a: string, b: string): boolean {
@@ -18,6 +19,7 @@ function safeCompare(a: string, b: string): boolean {
 const LoginBodySchema = z
   .object({
     password: z.string().min(1),
+    rememberMe: z.boolean().optional().default(false),
   })
   .openapi('LoginBody');
 
@@ -89,7 +91,7 @@ export const authApp = new OpenAPIHono()
       );
     }
 
-    const { password } = c.req.valid('json');
+    const { password, rememberMe } = c.req.valid('json');
 
     if (!safeCompare(password, env.APP_PASSWORD)) {
       return c.json(
@@ -98,9 +100,10 @@ export const authApp = new OpenAPIHono()
       );
     }
 
+    const ttl = rememberMe ? TOKEN_TTL_LONG : TOKEN_TTL_SHORT;
     const now = Math.floor(Date.now() / 1000);
     const token = await sign(
-      { sub: 'app', iat: now, exp: now + TOKEN_TTL_SECONDS },
+      { sub: 'app', iat: now, exp: now + ttl },
       env.AUTH_SECRET,
     );
 
